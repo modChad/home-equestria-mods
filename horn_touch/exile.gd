@@ -15,6 +15,55 @@ const SPEECH_START_WAIT := 12.0 # Longest wait for her to start speaking.
 const SPEECH_MAX := 25.0 # Longest she may speak before the spell goes ahead anyway.
 var busy := false
 var host: Node # main.gd
+## What a spell under way has changed, so any exit (normal, early, or the mod switched off or the
+## world closed mid-spell) puts it back: _finish().
+var _saves: WeakRef          # the save manager whose ready_to_save we turned off
+var _dream: WeakRef          # luna_dream while its moon and space are up for us
+var _locked: WeakRef         # the body whose controls we locked
+var _covers: Array = []      # sleep covers we opened
+
+
+## Saving off while he is away (never a checkpoint on the moon), remembering it was on.
+func _hold_saving(game: Node) -> void:
+	var saves: Variant = game.get("saves")
+	if saves is Object and bool((saves as Object).get("ready_to_save")):
+		(saves as Object).set("ready_to_save", false)
+		_saves = weakref(saves)
+
+
+func _release_saving() -> void:
+	var saves: Variant = _saves.get_ref() if _saves != null else null
+	_saves = null
+	if saves is Object and is_instance_valid(saves): (saves as Object).set("ready_to_save", true)
+
+
+## The moon and its paused world taken down again (luna_dream _space(false) restores the sky,
+## clock, streaming, map and hotbar).
+func _leave_moon() -> void:
+	var dream: Variant = _dream.get_ref() if _dream != null else null
+	_dream = null
+	if not dream is Node or not is_instance_valid(dream): return
+	var root: Variant = (dream as Node).get("_root")
+	if root is Node and is_instance_valid(root): (root as Node).queue_free()
+	(dream as Node).set("_root", null); (dream as Node).set("_surface_mesh", null)
+	(dream as Node).call("_space", false)
+
+
+## Undo everything a spell still holds. Safe to call more than once.
+func _finish() -> void:
+	_release_saving()
+	_leave_moon()
+	var body: Variant = _locked.get_ref() if _locked != null else null
+	_locked = null
+	if body is Node and is_instance_valid(body) and "controls_locked" in body: (body as Node).set("controls_locked", false)
+	for cover: Variant in _covers:
+		if is_instance_valid(cover): (cover as Node).queue_free()
+	_covers.clear()
+	busy = false
+
+
+func _exit_tree() -> void:
+	if busy: _finish()
 
 
 func _game() -> Node:
@@ -36,7 +85,9 @@ func _camera() -> Camera3D:
 
 func _lock(on: bool) -> void:
 	var body := _body()
-	if body != null and "controls_locked" in body: body.controls_locked = on
+	if body == null or not "controls_locked" in body: return
+	body.controls_locked = on
+	_locked = weakref(body) if on else null
 
 
 func _cover(text: String) -> Node:
@@ -46,7 +97,18 @@ func _cover(text: String) -> Node:
 	game.add_child(cover)
 	cover.setup(game)
 	if not text.is_empty() and cover.has_method("show_text"): cover.show_text(text)
+	_covers.append(cover)
 	return cover
+
+
+func _close_cover(cover: Node) -> void:
+	_covers.erase(cover)
+	if is_instance_valid(cover): cover.finish()
+
+
+## Still going: the world, him and (on the moon) the dream are all still there.
+func _alive() -> bool:
+	return is_inside_tree() and _game() != null and _body() != null
 
 
 ## She has her say first: wait for her to start speaking, to finish, then AFTER_SPEECH more.
@@ -86,35 +148,33 @@ func banish_to_moon(pony: Node3D, color: Color) -> bool:
 	if busy or dream == null or bool(dream.get("active")) or game == null or bool(game.get("player_sleeping")): return false
 	if not dream.has_method("_build_moon") or not dream.has_method("_space") or not dream.has_method("_place"): return false
 	busy = true
-	if not await _charge(pony, color): busy = false; return false
+	if not await _charge(pony, color): _finish(); return false
 	var body := _body()
 	var camera := _camera()
 	if body.has_method("stand_up") and body.get("seat") != null: body.stand_up()
 	_lock(true)
-	var saves: Variant = game.get("saves")
-	var could_save: bool = saves is Object and bool(saves.get("ready_to_save"))
-	if could_save: saves.set("ready_to_save", false) # Never a checkpoint on the moon.
+	_hold_saving(game)
 	var cover := _cover("Banished to the moon!")
 	await cover.close_eyes()
+	if not _alive() or bool(dream.get("active")): _finish(); return false
 	dream.call("_build_moon")
 	dream.call("_space", true)
+	_dream = weakref(dream)
 	dream.call("_place", body, camera, Vector3(dream.call("_surface", Vector2.ZERO)) + Vector3.UP * 0.1, 0.0)
 	_lock(false)
 	await cover.open_eyes()
-	if is_instance_valid(cover): cover.finish()
+	_close_cover(cover)
 	if host != null: host.call("note", "Banished to the moon until tomorrow…")
 	print("[horn_touch] banished to the moon")
 	await get_tree().create_timer(MOON_SECONDS).timeout
+	if not _alive(): _finish(); return true
 	game = _game()
 	body = _body()
-	if game == null or body == null: busy = false; return true
 	_lock(true)
 	cover = _cover("A day passes…")
 	await cover.close_eyes()
-	var root: Variant = dream.get("_root")
-	if root is Node and is_instance_valid(root): (root as Node).queue_free()
-	dream.set("_root", null); dream.set("_surface_mesh", null)
-	dream.call("_space", false)
+	if not _alive(): _finish(); return true
+	_leave_moon()
 	# A full day later, at home.
 	var clock := get_node_or_null("/root/TimeOfDay")
 	if clock != null: clock.day = int(clock.day) + 1
@@ -127,11 +187,11 @@ func banish_to_moon(pony: Node3D, color: Color) -> bool:
 	await get_tree().physics_frame
 	var zones := get_node_or_null("/root/ZoneManager")
 	if zones != null and zones.has_method("wait_until_idle"): await zones.wait_until_idle()
-	if could_save and is_instance_valid(saves): saves.set("ready_to_save", true)
+	_release_saving()
 	_lock(false)
-	await cover.open_eyes()
-	if is_instance_valid(cover): cover.finish()
-	busy = false
+	if is_instance_valid(cover): await cover.open_eyes()
+	_close_cover(cover)
+	_finish()
 	print("[horn_touch] back from the moon, day %s" % (str(clock.day) if clock != null else "?"))
 	return true
 
@@ -159,12 +219,14 @@ func send_to_everfree(pony: Node3D, color: Color) -> bool:
 	var goal := everfree_spot()
 	if not goal.is_finite(): return false
 	busy = true
-	if not await _charge(pony, color): busy = false; return false
+	if not await _charge(pony, color): _finish(); return false
 	var body := _body()
 	if body.has_method("stand_up") and body.get("seat") != null: body.stand_up()
 	_lock(true)
 	var cover := _cover("Teleported to the Everfree Forest!")
 	await cover.close_eyes()
+	if not _alive(): _finish(); return false
+	game = _game(); body = _body()
 	var console: Variant = game.get_node_or_null("CommandConsole")
 	if console is Object and (console as Object).has_method("_place"): console.call("_place", goal + Vector3.UP * 0.3, "")
 	elif body.has_method("teleport"): body.call("teleport", goal + Vector3.UP * 0.3)
@@ -173,6 +235,8 @@ func send_to_everfree(pony: Node3D, color: Color) -> bool:
 	await get_tree().physics_frame
 	var zones := get_node_or_null("/root/ZoneManager")
 	if zones != null and zones.has_method("wait_until_idle"): await zones.wait_until_idle()
+	if not _alive(): _finish(); return true
+	body = _body()
 	# Ground under him now that it has loaded.
 	var ground: float = WorldTerrain.instance.height_at(goal) if is_instance_valid(WorldTerrain.instance) else NAN
 	if is_finite(ground) and absf(body.global_position.y - ground) > 2.0:
@@ -180,8 +244,8 @@ func send_to_everfree(pony: Node3D, color: Color) -> bool:
 		if "velocity" in body: body.velocity = Vector3.ZERO
 	_lock(false)
 	UnicornMagic.burst(body, Vector3.UP * 1.0, color, 1.0, .5)
-	await cover.open_eyes()
-	if is_instance_valid(cover): cover.finish()
-	busy = false
+	if is_instance_valid(cover): await cover.open_eyes()
+	_close_cover(cover)
+	_finish()
 	print("[horn_touch] sent to the Everfree at %s" % str(goal.round()))
 	return true
