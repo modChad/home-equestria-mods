@@ -2,6 +2,12 @@
 
 ## Bugs to report
 
+### A pony in bed with Anon gets up when she decides to kiss him
+- Reported against Kissing (2026-11-28): lying in bed together, the pony jumps out of bed when she goes to kiss Anon. Not caused by the mod: it doesn't start or steer her kisses and stays out while Anon is in a bed.
+- Cause: her AI's `kiss_player` action (`world/relationships/relationship_runtime.gd _queue_kiss`) first cancels whatever she's doing (`executor._end_move("cancelled", "Chose to kiss Anon")`), and `world/ai/pony_action_executor.gd` (line 766) stands a pony up whenever a `sit` or `lie_down` move is cancelled (`request_posture("stand")`). Anon is within 0.95 m in bed, so `begin_from_pony` starts the kiss straight after, and it looks as if the kiss threw her out. The eager lunge right after already skips cuddling and postured ponies; the cancel doesn't.
+- Suggested fix: when she's cuddling or lying beside Anon (`cuddle_active`, posture active), keep her pose: don't cancel her rest move, or cancel it without standing her up, and kiss from where she lies.
+- Kissing is bundled with the game (1.2.11 with devanon's `kissing_patch`), so players see this as a Kissing bug.
+
 ### Balloon: Celestia stops short of the ramp
 - A following Celestia stopped outside the balloon's entrance in game. In a cut-down test she boarded fine, so the real cause is unconfirmed. A guess: her taller navigation clearance keeps her route away from the ramp. Balloon Boarding works around it.
 
