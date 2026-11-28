@@ -1,6 +1,6 @@
 # Kissing
 
-- **Version:** 1.2.16
+- **Version:** 1.2.17
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop (hold K) and VR (lean in)
@@ -69,6 +69,16 @@ Works with Horn Glow 1.1.1.
 
 In VR, leaning in to kiss works again after the first kiss: once the kiss is over and you pull your head back, you can lean in for another. Before, it only worked again after pressing the kiss button or reloading.
 
+## Changes (1.2.17)
+
+- **Kiss in bed or a seat:** hold K (or lean in on VR) with her lips within about 30 cm and the kiss starts.
+- **Nobody moves in bed:** no walk-up, step back, backing away, rear or view bending, and the game's kiss doesn't turn her body. Cuddling ponies count too.
+- **Shuffle closer:** a bed kiss isn't ended for being out of reach while you're still holding K.
+- **Profile note:** her newest kiss row on her profile says whether it was a short or deep kiss, and a forehead kiss gets a row of its own.
+- **Her own memory:** she remembers the kiss and what kind it was, even if nobody saw it.
+- **Witness memories:** ponies within 10 m remember what they saw, and after a deep kiss they may bring it up in their own way.
+- **Witness reaction:** after a deep kiss lasting 4+ seconds, the nearest pony who saw it says something in character. It's one remark at most every 2 minutes.
+
 ## VR fixes (1.2.16)
 
 - In VR, leaning in to kiss now works while you're hugging her. The game starts a hug when your arms are round her (easily done seated, with your controllers at her sides), and no kiss could start during one; leaning your lips to hers now turns the hug into a kiss. A hug also no longer takes over a kiss that's already going.
@@ -99,7 +109,7 @@ In VR, leaning in to kiss works again after the first kiss: once the kiss is ove
 
 ## Install
 
-Put `kissing-v1.2.16.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
+Put `kissing-v1.2.17.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
 
 ## Build from source
 
