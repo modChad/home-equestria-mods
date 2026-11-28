@@ -25,6 +25,9 @@ Each mod's reported bugs and their evidence go in `bugs/<mod>/`.
 - **`kiss_contact_distance` gives up from behind.** It returns INF when the point is behind her
   face's plane or he's facing the same way she is. With her head tipped up, his mouth sits under
   her chin and counts as behind. Measure to her lips (`Affection.mouth_point()`) as well (1.2.15).
+- **Arms round her start a hug.** In VR the game hugs when his hands are round her
+  (`pony_kisser.gd _embracing`), easily done seated, and no kiss can start during a hug. Kissing
+  turns a hug into a kiss when he leans his lips to hers, and holds hugs off mid-kiss (1.2.16).
 - **Bridal carry and beds work in VR too** (`seating.gd _bed_seat` is the VR cuddle bed). Don't
   move or stand up a carried, seated or lying pony.
 
@@ -38,6 +41,12 @@ Each mod's reported bugs and their evidence go in `bugs/<mod>/`.
 - **Camera near plane:** 1 cm in the headset, 5 cm on desktop, so faces up close clip later in VR.
 - **First person:** the player's own body and horn have their own visual layers in first person
   (`unicorn_magic.gd _visual_layer`); keep anything drawn on them on the same layer.
+
+## Other mods build on ours
+
+- Check what extends a mod before renaming or removing anything in it. devanon's Kiss Intensity
+  extends Kissing's `main.gd`; removing a variable it used (`_lean_rearm`, 1.2.14) stopped it
+  loading. The game log says `<mod> not loaded: could not extend ...` when this happens.
 
 ## When a VR bug comes in
 

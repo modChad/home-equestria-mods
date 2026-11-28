@@ -1,6 +1,6 @@
 # Kissing
 
-- **Version:** 1.2.15
+- **Version:** 1.2.16
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop (hold K) and VR (lean in)
@@ -69,6 +69,11 @@ Works with Horn Glow 1.1.1.
 
 In VR, leaning in to kiss works again after the first kiss: once the kiss is over and you pull your head back, you can lean in for another. Before, it only worked again after pressing the kiss button or reloading.
 
+## VR fixes (1.2.16)
+
+- In VR, leaning in to kiss now works while you're hugging her. The game starts a hug when your arms are round her (easily done seated, with your controllers at her sides), and no kiss could start during one; leaning your lips to hers now turns the hug into a kiss. A hug also no longer takes over a kiss that's already going.
+- Kiss Intensity (devanon's) loads again alongside Kissing. Since 1.2.14 the game had been skipping it.
+
 ## VR fix (1.2.15)
 
 - In VR, leaning in to kiss now works while she's lifting her head toward your hands to be petted (for example with your controllers resting at her head height while seated). Leaning in only looked for her muzzle, which the game stops counting once her head tips up; it now also checks her lips.
@@ -94,7 +99,7 @@ In VR, leaning in to kiss works again after the first kiss: once the kiss is ove
 
 ## Install
 
-Put `kissing-v1.2.15.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
+Put `kissing-v1.2.16.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
 
 ## Build from source
 

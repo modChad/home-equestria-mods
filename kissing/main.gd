@@ -56,6 +56,9 @@ var _lean_time := 0.0
 ## still-close face doesn't start another.
 var _coming_rest: Node3D # A resting pony he is bending down to (desktop, K held).
 const LEAN_REARM := 0.2
+## Unused since 1.2.14, kept because Kiss Intensity (devanon's, extends this script) still sets it:
+## removing it stopped Kiss Intensity compiling, so the game skipped it.
+var _lean_rearm := false
 ## pony -> {"deep": bool} for a kiss under way, written to memory once it ends.
 var _pending: Dictionary = {}
 var _recorded: Dictionary = {}
@@ -160,6 +163,10 @@ func _physics_process(delta: float) -> void:
 	if _mine != null:
 		if is_instance_valid(_mine) and str(_mine.get("kind")) == "kiss" and _kisser.get("_active") == _mine:
 			_kisser.set("_active", null) # Hidden for the kisser's tick; after_kisser hands it back.
+			# 1.2.16: with _active hidden the kisser would start a hug in its tick when his arms
+			# are round her (VR embrace) and the hug took over the kiss; one hug per embrace is
+			# its rule (_hug_used), so marking it used holds the hug off through the kiss.
+			_kisser.set("_hug_used", true)
 		else:
 			_drop_mine()
 	if _mine == null:
@@ -665,6 +672,7 @@ func _vr_lean(camera: Camera3D, delta: float) -> void:
 	if _kisser.get("_used_hold") == true and _kisser.get("_down") != true and _mine == null \
 			and not is_instance_valid(_kisser.get("_active")) and not _lean_close(camera, LEAN_REARM):
 		_kisser.set("_used_hold", false)
+	if _hug_to_kiss(camera, delta): return
 	if not _can_start() or _kisser.get("_down") == true:
 		_lean_time = 0.0
 		_lean_log(camera)
@@ -690,6 +698,32 @@ func _vr_lean(camera: Camera3D, delta: float) -> void:
 	_lean_pony = null
 	_start(near, camera, true)
 	if _mine == null: _kisser.set("_used_hold", false) # Turned away: another lean may try again.
+
+
+## 1.2.16, VR: in a hug (the game starts one when his arms are round her, easily done seated with
+## his controllers at her sides) no kiss could start, so leaning in did nothing (VR player's log:
+## "a hug is running"). Leaning his lips to hers for LEAN_SECONDS ends the hug and starts the kiss.
+var _hug_lean := 0.0
+
+func _hug_to_kiss(camera: Camera3D, delta: float) -> bool:
+	var hug: Variant = _kisser.get("_active")
+	if not hug is Node or not is_instance_valid(hug) or str((hug as Node).get("kind")) != "hug" \
+			or _kisser.get("_down") == true or _in_seat():
+		_hug_lean = 0.0
+		return false
+	var pony: Variant = (hug as Node).get("mare")
+	if not pony is Node3D or not is_instance_valid(pony) or _lip_gap(pony, _kisser.mouth_world(), -camera.global_basis.z.normalized()) > LEAN_REACH:
+		_hug_lean = 0.0
+		return false
+	_hug_lean += delta
+	if _hug_lean < LEAN_SECONDS: return true
+	_hug_lean = 0.0
+	_kisser.call("_end_contact")
+	_kisser.set("_hug_used", true) # No new hug straight away from the same embrace.
+	_kisser.set("_used_hold", false)
+	_start(pony, camera, true)
+	if _mine == null: _kisser.set("_used_hold", false)
+	return true
 
 
 ## Any pony's lips within `reach` of his.
