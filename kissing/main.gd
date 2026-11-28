@@ -667,6 +667,7 @@ func _vr_lean(camera: Camera3D, delta: float) -> void:
 		_kisser.set("_used_hold", false)
 	if not _can_start() or _kisser.get("_down") == true:
 		_lean_time = 0.0
+		_lean_log(camera)
 		return
 	var mouth: Vector3 = _kisser.mouth_world()
 	var forward := -camera.global_basis.z.normalized()
@@ -676,7 +677,7 @@ func _vr_lean(camera: Camera3D, delta: float) -> void:
 		if pony.has_method("is_held") and pony.is_held(): continue
 		if (pony as Node).get_meta("cuddle_active", false): continue
 		if (pony as Node3D).global_position.distance_to(camera.global_position) > KEEP * _scale_of(pony): continue
-		if pony.kiss_contact_distance(mouth, forward) <= LEAN_REACH:
+		if _lip_gap(pony, mouth, forward) <= LEAN_REACH:
 			near = pony
 			break
 	if near == null or near != _lean_pony:
@@ -697,8 +698,39 @@ func _lean_close(camera: Camera3D, reach: float) -> bool:
 	var forward := -camera.global_basis.z.normalized()
 	for pony: Variant in _kisser.get("ponies"):
 		if not is_instance_valid(pony) or not (pony as Node3D).is_inside_tree(): continue
-		if pony.kiss_contact_distance(mouth, forward) <= reach: return true
+		if _lip_gap(pony, mouth, forward) <= reach: return true
 	return false
+
+
+## 1.2.15: his mouth to her muzzle (the game's kiss contact) or to her lips, whichever is closer.
+## The contact check gives up when his mouth is behind her face's plane; with his hands near her
+## face she lifts her head for petting, his mouth ends up under her chin, and leaning in never
+## fired however close he came (VR player report and video, mods/bugs/kissing/).
+func _lip_gap(pony: Node, mouth: Vector3, forward: Vector3) -> float:
+	var gap: float = pony.kiss_contact_distance(mouth, forward)
+	var affection: Node = pony.get_node_or_null("Affection")
+	if affection != null and affection.has_method("mouth_point"):
+		gap = minf(gap, (affection.mouth_point() as Vector3).distance_to(mouth))
+	return gap
+
+
+## VR: when his lips are near a pony's but leaning in can't start, why (every few seconds in the
+## game log), for players' bug reports.
+const LEAN_LOG_SECONDS := 3.0
+var _lean_logged := -100.0
+
+func _lean_log(camera: Camera3D) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _lean_logged < LEAN_LOG_SECONDS or not _lean_close(camera, LEAN_REACH * 2.0): return
+	_lean_logged = now
+	var why := []
+	if _kisser.get("_down") == true: why.append("kiss button held")
+	if _kisser.get("_used_hold") == true: why.append("one-kiss lock on")
+	if is_instance_valid(_kisser.get("_active")): why.append("a %s is running" % str(_kisser.get("_active").get("kind")))
+	if _in_seat(): why.append("in a seat or bed")
+	var body: Variant = _kisser.get("body")
+	if is_instance_valid(body) and body.get("controls_locked") == true: why.append("controls locked")
+	print("[kissing] VR lean-in not starting: %s" % (", ".join(why) if not why.is_empty() else "unknown"))
 
 
 # ---------------------------------------------------------------- remembering

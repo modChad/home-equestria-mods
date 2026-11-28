@@ -4,6 +4,7 @@ dinnerbone/
 MOD_IDEAS.md
 _to_delete/
 modded elsewhere/
+bugs/*
 
 # In development: not released, kept out of git (also "wip": true in mod.json)
 fluttershy_cottage/
