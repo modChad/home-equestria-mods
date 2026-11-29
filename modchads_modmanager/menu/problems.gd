@@ -13,6 +13,7 @@ extends RefCounted
 const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
 const BROWSE := preload("res://mods/modchads_modmanager/menu/browse.gd")
+const CLEANUP := preload("res://mods/modchads_modmanager/menu/cleanup.gd")
 
 
 ## Every problem now: [{title, what, todo, kind, file, name, on, switchable}].
@@ -22,6 +23,7 @@ static func collect() -> Array:
 	for row: Dictionary in rows:
 		var name := str(row.title)
 		var file := str(row.file)
+		if CLEANUP.moved.has(file): continue   # moved to old/ this session
 		var on := LOADER.switched_on(file)
 		var base := {"file": file, "name": name, "on": on, "switchable": bool(row.get("switchable", true)), "version": str(row.version)}
 		var reason := str(row.get("reason", ""))
@@ -29,7 +31,8 @@ static func collect() -> Array:
 		if not str(row.get("superseded_by", "")).is_empty():
 			out.append(_merge(base, {"kind": "superseded", "title": "%s: an older copy" % name,
 				"what": reason if not reason.is_empty() else "Another copy of this mod is installed, so this one is not loaded.",
-				"todo": "Nothing breaks, but the older file can be deleted from the mods folder: %s." % file.get_file()}))
+				"todo": ("Nothing breaks. Move the older file (%s) to the old folder in your mods folder, and empty that folder whenever you like." if CLEANUP.movable(row)
+					else "Nothing breaks, but the older file can be deleted from the mods folder: %s.") % file.get_file()}))
 		elif bool(row.get("scenario_held", false)):
 			out.append(_merge(base, {"kind": "scenario", "title": "%s: another scenario mod is on" % name,
 				"what": "Only one scenario mod runs at a time, so this one is held back." + ("\n" + reason if not reason.is_empty() else ""),
@@ -165,6 +168,21 @@ static func build(page, list: VBoxContainer) -> void:
 				Settings.message = "%s switched off. It may need a restart." % str(p.name)
 				page.mm_rebuild.call())
 			off.theme_type_variation = "Danger"; off.add_theme_font_size_override("font_size", fs - 4)
+		if str(p.kind) == "superseded" and not CLEANUP.path_of(str(p.file)).is_empty() and not CLEANUP.moved.has(str(p.file)):
+			var key := str(p.file)
+			var mv: Button = page._button(actions, "Press again" if CLEANUP.is_armed(key) else "Move to old/", func() -> void:
+				if not CLEANUP.press(key):
+					Settings.message = "Press again to move %s to the old folder in your mods folder." % key
+					page.mm_rebuild.call()
+					var tree: SceneTree = page.get_tree()
+					if tree != null:
+						await tree.create_timer(CLEANUP.ARM_SECONDS + 0.1).timeout
+						if is_instance_valid(page) and page.mm_view == "problems": page.mm_rebuild.call()
+					return
+				var err := CLEANUP.move(key)
+				Settings.message = ("Moved %s to the old folder in your mods folder." % key) if err.is_empty() else ("Could not move %s: %s." % [key, err])
+				page.mm_rebuild.call())
+			mv.theme_type_variation = "Primary"; mv.add_theme_font_size_override("font_size", fs - 4)
 		if str(p.kind) in ["superseded", "error", "retired"]:
 			var folder: Button = page._button(actions, "Show the mods folder", page._open_mods_folder)
 			folder.theme_type_variation = "Ghost"; folder.add_theme_font_size_override("font_size", fs - 4)

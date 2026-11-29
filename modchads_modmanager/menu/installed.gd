@@ -10,6 +10,7 @@ const LOADER := preload("res://world/modding/mod_loader.gd")
 const BROWSE := preload("res://mods/modchads_modmanager/menu/browse.gd")
 const PROBLEMS := preload("res://mods/modchads_modmanager/menu/problems.gd")
 const RELOAD := preload("res://mods/modchads_modmanager/menu/reload.gd")
+const CLEANUP := preload("res://mods/modchads_modmanager/menu/cleanup.gd")
 const FILTERS := [["all", "All"], ["on", "On"], ["off", "Off"], ["restart", "Needs restart"], ["settings", "Has settings"],
 	["included", "Included"], ["yours", "Added by you"]]
 const SORTS := ["A–Z", "On first", "Author"]
@@ -93,6 +94,38 @@ static func _facts(page, row: Dictionary, tabs: Dictionary) -> Dictionary:
 		"search": " ".join(PackedStringArray([name, author, version, "\n".join(lines), file])).to_lower()}
 
 
+## "Clean up N old files": older copies of updated mods (cleanup.gd), moved to old/ on a second press.
+static func _old_copies(page, body: VBoxContainer) -> void:
+	var fs: int = page.font_size
+	var old := CLEANUP.old_rows()
+	if old.is_empty():
+		if not CLEANUP.moved.is_empty():
+			_faint(page, body, "Moved %d old %s to the old folder in your mods folder this session. Empty it whenever you like." % [CLEANUP.moved.size(), "file" if CLEANUP.moved.size() == 1 else "files"])
+		return
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", STYLE.rounded(STYLE.box(Color(STYLE.PEACH, 0.08), Color(STYLE.PEACH, 0.3), 1, 14, 14, 10)))
+	body.add_child(card)
+	var line := HBoxContainer.new(); line.add_theme_constant_override("separation", 10); card.add_child(line)
+	var names := PackedStringArray(old.map(func(r: Dictionary) -> String: return str(r.file)))
+	var label := STYLE.label("%d older %s of updated mods in your mods folder: %s. The game doesn't load them." % [old.size(), "copy" if old.size() == 1 else "copies", ", ".join(names)], "", fs - 4)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; label.size_flags_vertical = Control.SIZE_SHRINK_CENTER; line.add_child(label)
+	var caption := "Press again" if CLEANUP.is_armed(CLEANUP.ALL) else "Clean up %d old %s" % [old.size(), "file" if old.size() == 1 else "files"]
+	var go: Button = page._button(line, caption, func() -> void:
+		if not CLEANUP.press(CLEANUP.ALL):
+			Settings.message = "Press again to move %d old %s to the old folder in your mods folder." % [old.size(), "file" if old.size() == 1 else "files"]
+			fill(page)
+			var tree: SceneTree = page.get_tree()
+			if tree != null:
+				await tree.create_timer(CLEANUP.ARM_SECONDS + 0.1).timeout
+				if is_instance_valid(page) and page.mm_view == "installed": fill(page)
+			return
+		var result := CLEANUP.move_all()
+		Settings.message = "Moved %d old %s to the old folder in your mods folder." % [int(result[0]), "file" if int(result[0]) == 1 else "files"] + ("" if str(result[1]).is_empty() else " Not moved: %s." % str(result[1]))
+		page.mm_rebuild.call()) # the whole tab: the Problems count changes too
+	go.theme_type_variation = "Primary"; go.add_theme_font_size_override("font_size", fs - 4); go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+
 ## Lower-case letters and digits only, for matching names.
 static func _key(text: String) -> String:
 	var out := ""
@@ -123,8 +156,9 @@ static func fill(page) -> void:
 	var tabs := _settings_tabs(page)
 	var all: Array = []
 	for row: Dictionary in LOADER.pack_rows():
-		if str(row.patch_of).is_empty(): all.append(_facts(page, row, tabs))
+		if str(row.patch_of).is_empty() and not CLEANUP.moved.has(str(row.file)): all.append(_facts(page, row, tabs))
 	_fill_chips(page, all)
+	_old_copies(page, body)
 	var restart := all.filter(func(f: Dictionary) -> bool: return f.restart)
 	if not restart.is_empty():
 		var names := PackedStringArray(restart.map(func(f: Dictionary) -> String: return "%s (%s)" % [f.name, "on" if f.on else "off"]))

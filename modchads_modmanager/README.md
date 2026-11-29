@@ -1,6 +1,6 @@
 # modChads modManager
 
-- **Version:** 1.1.0
+- **Version:** 1.1.1
 - **Author:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -17,6 +17,7 @@ At the right of the tab bar: **Reload game** saves the open world and restarts t
 - **Filters:** All, On, Off, Needs restart, Has settings, Included, Added by you, each with a count.
 - **Compact rows:** name, version and author with badges, a one-line description and an Off | On switch. The arrow opens the full description, the game's notes and the list of game files a mod replaces.
 - **Restart notice** naming the mods that change at the next start.
+- **Clean up old files:** when you've updated a mod and the older copy is still in your mods folder, **Clean up N old files** (press twice) moves them into an `old` folder inside your mods folder, which the game ignores. Empty it whenever you like. Problems has a **Move to old/** button on each one too. Nothing is deleted, and files that come with the game are never touched.
 - **One A–Z list** of every mod, yours and the ones that come with the game alike; those wear an "Included" badge, and the Included / Added by you filters split them.
 - **All on / All off** for the mods shown (scenario mods are left out).
 - **Settings** button on mods that add their own page to the settings sidebar, such as Flowing Manes.
@@ -45,7 +46,7 @@ This tab appears only when something is wrong (Installed shows a "See what's wro
 
 ## Install
 
-Put `modchads-modmanager-v1.1.0.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
+Put `modchads-modmanager-v1.1.1.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
 
 ## Things to know
 
@@ -54,5 +55,6 @@ Put `modchads-modmanager-v1.1.0.pck` in the game's `mods` folder, switch it on i
 
 ## Changes
 
+- **1.1.1** (2026-11-29): Clean up old files: older copies of updated mods can be moved to an `old` folder in your mods folder (Installed card, or Move to old/ in Problems).
 - **1.1.0** (2026-11-27): renamed to modChads modManager (settings reset); optional u.pone.rs downloads switch; Open page links fixed (`/mod/37`, not `/mod/37.0`); GitHub `/blob/` download links are fetched as `/raw/`, and release-page links (`/releases/tag/<tag>`) are looked up through GitHub's API to find that release's `.pck`; three listings added to the hard block.
 - **1.0.0** (2026-11-26): first release.
