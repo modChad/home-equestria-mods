@@ -30,3 +30,16 @@ Put `item-spawn-v1.0.0.pck` in the game's `mods` folder and switch it on in **Se
 
 - If the briefcase fills up, the spawn stops and says how many fitted. Items on the ground still need a briefcase slot in this game, so extras can't be dropped instead.
 - Books, letters and paintings are made per save, so they aren't in the list. You can still add one by its exact id (e.g. `book:3`) if you know it.
+
+## Other mods' items
+
+Items other mods add don't show in `is list`, but `is add` takes their exact id.
+
+**Watch Party** (by HorseBucker):
+
+- `is add goods:watch-tv-vintage` gives the vintage television.
+- `is add goods:watch-tv-flat` gives the flatscreen on its stand.
+- `is add goods:watch-tv-flat-wall` gives the wall-mounted flatscreen.
+- `is add goods:watch-tv-remote` gives the TV remote.
+
+A spawned TV still needs a pony who knows magic to wake its kind first (or turn on **Settings → Watch Party → Ozone-powered TVs**). Watch Party doesn't count it as found, so another copy may still turn up in the Everfree or at the market.
