@@ -1,0 +1,9 @@
+{
+	"id": "cloudominium_fixes",
+	"name": "Cloudominium Fixes",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Fixes for Rainbow Dash's floating Cloudominium. Loading a save made inside it puts you back where you saved (the couch, her bedroom) instead of out on the cloud, and Rainbow Dash back where she was instead of at her front door. Ponies no longer slide around while frozen as you talk, the house moves smoothly while you're inside (no twitching legs in bed), and you stop stepping on the spot while your briefcase, pony cards and menus stay in front of you.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/cloudominium_fixes/main.gd"
+}

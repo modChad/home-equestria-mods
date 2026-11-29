@@ -1,0 +1,11 @@
+{
+	"id": "cloudominium_debug",
+	"name": "Cloudominium Debug",
+	"version": "1.0.4",
+	"author": "modChad",
+	"description": "Debug only: logs why Rainbow Dash drifts on her bed in the Cloudominium. Prints [cdbg] lines once a second while she and Anon are aboard.",
+	"game_version": "0.3.1-maredev",
+	"private": true,
+	"wip": true,
+	"entry": "res://mods/cloudominium_debug/main.gd"
+}
