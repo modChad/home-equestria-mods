@@ -199,6 +199,10 @@ func _still(pony: Variant) -> bool:
 ## can shuffle closer while holding on (the game's lying shift), since a bed kiss isn't ended for
 ## being out of reach while held.
 const BED_REACH := 0.3
+## 1.2.18, desktop: sitting side by side on a couch her lips are about half a metre from his and
+## he can't lean in as a VR player does, so K starts the kiss from this far and he leans in by
+## himself (_seat_lean).
+const DESK_SEAT_REACH := 0.8
 var _bed_kiss := false
 var _bed_lean := 0.0
 
@@ -207,15 +211,17 @@ func _bed_start(camera: Camera3D, delta: float) -> void:
 	if vr and _kisser.get("_used_hold") == true and _kisser.get("_down") != true \
 			and not is_instance_valid(_kisser.get("_active")) and not _lean_close(camera, BED_REACH):
 		_kisser.set("_used_hold", false) # As _vr_lean's (1.2.14): pulled back, he may lean again.
+	if vr and _hug_to_kiss(camera, delta): return # 1.2.18: seated side by side, his arms round her start a hug.
 	if is_instance_valid(_kisser.get("_active")) or _kisser.get("_used_hold") == true:
 		_bed_lean = 0.0
+		if vr: _lean_log(camera)
 		return
 	if not vr and (_kisser.get("_down") != true or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED): return
 	if vr and _kisser.get("_down") == true: return # The button is the game's own kiss.
 	var mouth: Vector3 = _kisser.mouth_world()
 	var forward := -camera.global_basis.z.normalized()
 	var best: Node3D = null
-	var best_gap := BED_REACH
+	var best_gap := DESK_SEAT_REACH if not vr and not _lying_down() else BED_REACH
 	for pony: Variant in _kisser.get("ponies"):
 		if not is_instance_valid(pony) or not (pony as Node3D).is_inside_tree() or not (pony as Node3D).is_visible_in_tree(): continue
 		if pony.has_method("is_held") and pony.is_held(): continue
@@ -705,6 +711,7 @@ var _desk_lean := 0.0
 func after_player(delta: float) -> void:
 	if not is_instance_valid(_kisser): return
 	_hold_still(is_instance_valid(_mine) and _still(_mine.get("mare")))
+	_seat_lean(delta)
 	var body: Variant = _kisser.get("body")
 	if _bend_to < 0.0 or not is_instance_valid(body) or body.get("_eye_height") == null:
 		_bend_eye = -1.0
@@ -760,7 +767,7 @@ var _hug_lean := 0.0
 func _hug_to_kiss(camera: Camera3D, delta: float) -> bool:
 	var hug: Variant = _kisser.get("_active")
 	if not hug is Node or not is_instance_valid(hug) or str((hug as Node).get("kind")) != "hug" \
-			or _kisser.get("_down") == true or _in_seat():
+			or _kisser.get("_down") == true:
 		_hug_lean = 0.0
 		return false
 	var pony: Variant = (hug as Node).get("mare")
@@ -776,6 +783,47 @@ func _hug_to_kiss(camera: Camera3D, delta: float) -> bool:
 	_start(pony, camera, true)
 	if _mine == null: _kisser.set("_used_hold", false)
 	return true
+
+
+## He is lying down (a bed, or reclined on a couch: desktop_player.gd _couch_rest, the shared
+## nap's meta), not sitting up: bed kisses keep 1.2.17's reach and no lean.
+func _lying_down() -> bool:
+	var body: Variant = _kisser.get("body") if is_instance_valid(_kisser) else null
+	if not is_instance_valid(body): return false
+	var rest: Variant = (body as Node).get("_couch_rest")
+	return (rest is Node and is_instance_valid(rest)) or (body as Node).has_meta("shared_nap_surface") or (body as Node).get_meta("couch_sleeping", false)
+
+
+## 1.2.18, desktop, a kiss in a seat (sitting up): his view leans toward her lips (level, up to
+## SEAT_LEAN_MAX) until they meet, holds through the kiss, and eases back after: what a VR player
+## does with his head. Her face stays off his eyes (guard.gd); the player script never moves his
+## camera sideways, so the offset is added to where it was and taken off again.
+const SEAT_LEAN_MAX := 0.35
+const SEAT_LEAN_SPEED := 0.3
+var _seat_lean_m := 0.0
+var _seat_lean_dir := Vector3.ZERO # Body-local, level.
+
+func _seat_lean(delta: float) -> void:
+	var camera: Variant = _kisser.get("camera")
+	var body: Variant = _kisser.get("body")
+	if _kisser.get("controller") != null or not camera is Camera3D or not is_instance_valid(body) or (camera as Node).get_parent() != body:
+		return
+	var want := 0.0
+	var mare: Variant = _mine.get("mare") if is_instance_valid(_mine) else null
+	if _bed_kiss and not _lying_down() and mare is Node3D and is_instance_valid(mare):
+		if _seat_lean_m <= 0.0 or _seat_lean_dir == Vector3.ZERO:
+			var lips: Vector3 = _mine.call("mouth_point") if _mine.has_method("mouth_point") else (mare as Node3D).global_position
+			var to := (body as Node3D).global_transform.affine_inverse().basis * (lips - (camera as Camera3D).global_position)
+			to.y = 0.0
+			_seat_lean_dir = to.normalized() if to.length() > 0.01 else Vector3.ZERO
+		want = _seat_lean_m if _met else SEAT_LEAN_MAX
+	var before := _seat_lean_m
+	_seat_lean_m = move_toward(_seat_lean_m, want, SEAT_LEAN_SPEED * delta)
+	if is_equal_approx(before, _seat_lean_m) and _seat_lean_m <= 0.0: return
+	var shift := _seat_lean_dir * (_seat_lean_m - before)
+	(camera as Camera3D).position.x += shift.x
+	(camera as Camera3D).position.z += shift.z
+	if _seat_lean_m <= 0.0: _seat_lean_dir = Vector3.ZERO
 
 
 ## Any pony's lips within `reach` of his.
@@ -976,6 +1024,10 @@ func _blurt(director: Variant, cast: Dictionary, witness: String, kissed: String
 
 func _exit_tree() -> void:
 	_hold_still(false)
+	var cam: Variant = _kisser.get("camera") if is_instance_valid(_kisser) else null
+	if cam is Camera3D and _seat_lean_m > 0.0: # Take a lean still on back off his view.
+		(cam as Camera3D).position.x -= _seat_lean_dir.x * _seat_lean_m
+		(cam as Camera3D).position.z -= _seat_lean_dir.z * _seat_lean_m
 	if is_instance_valid(_guard): _guard.set("active", false)
 	_stop_coming()
 	_reach_off()

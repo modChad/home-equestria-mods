@@ -1,6 +1,6 @@
 # Kissing
 
-- **Version:** 1.2.17
+- **Version:** 1.2.18
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop (hold K) and VR (lean in)
@@ -69,6 +69,11 @@ Works with Horn Glow 1.1.1.
 
 In VR, leaning in to kiss works again after the first kiss: once the kiss is over and you pull your head back, you can lean in for another. Before, it only worked again after pressing the kiss button or reloading.
 
+## Changes (1.2.18)
+
+- **Kiss on a couch (desktop):** sitting side by side, hold K with her lips within about 80 cm and the kiss starts; your view leans in toward her until your lips meet, then eases back after.
+- **Kiss on a couch (VR):** leaning in now works even when your arms are round her, which used to start a hug and block the kiss. If it still won't start, the game log says why.
+
 ## Changes (1.2.17)
 
 - **Kiss in bed or a seat:** hold K (or lean in on VR) with her lips within about 30 cm and the kiss starts.
@@ -109,7 +114,7 @@ In VR, leaning in to kiss works again after the first kiss: once the kiss is ove
 
 ## Install
 
-Put `kissing-v1.2.17.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
+Put `kissing-v1.2.18.pck` in the game's `mods` folder and switch it on in **Settings → Mods**.
 
 ## Build from source
 
