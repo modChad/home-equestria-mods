@@ -60,6 +60,27 @@ const FEATHER_SECONDS := 0.9
 const FEATHER_REACH := 0.07
 ## Desktop: the crosshair this close to a feather's line picks it.
 const FEATHER_AIM := 0.06
+## Ruffled feathers lie on the outer face of her wing, this far off it (metres at body scale 1),
+## and are tinted against her wing: darker on a light wing (Celestia), lighter on a dark one (Luna).
+const FEATHER_LIFT := 0.003
+## How far the vane tilts off the wing (0 = flat on it; the game's strays use 0.3).
+const FEATHER_TILT := 0.2
+## Wing vertices this close to a seating ray count as the wing there (metres at body scale 1).
+const SEAT_RADIUS := 0.02
+const FEATHER_DARKEN := 0.45
+const FEATHER_LIGHTEN := 0.5
+## Frames to wait after the feathers go on before seating them (their bone mounts update first),
+## then tries (SEAT_RETRY_FRAMES apart) while her open wings settle.
+const SEAT_WAIT := 3
+const SEAT_TRIES := 20
+const SEAT_RETRY_FRAMES := 6
+## VR: the ruffled feathers glow softly, pulsing (emission energy range, pulses per second).
+const VR_GLOW := Vector2(0.35, 0.9)
+const VR_GLOW_RATE := 0.8
+## Queen Chrysalis (the Queen Chrysalis mod) is an alicorn to the game, but changelings aren't
+## preened. Disguised as a pony (her rig carries this meta), she is that pony and may be.
+const CHANGELING_ID := "chrysalis"
+const CHANGELING_DISGUISE_META := "changeling_made_as"
 ## Seconds the open wings wait for the first preen before she folds them again.
 const PREEN_GAP := 10.0
 const MANE_REGIONS := ["mane", "tail", "head"]
@@ -283,8 +304,10 @@ func _with_hair(pony: Node3D, hit: Dictionary, from: Vector3, to: Vector3, radiu
 
 
 func _winged(pony: Variant) -> bool:
+	if not is_instance_valid(pony): return false
 	var identity: Variant = pony.get("identity")
-	return identity != null and identity.has_method("has_wings") and bool(identity.has_wings())
+	if identity == null or not identity.has_method("has_wings") or not bool(identity.has_wings()): return false
+	return not (str(identity.get("id")) == CHANGELING_ID and not (pony as Node).has_meta(CHANGELING_DISGUISE_META))
 
 
 func _preen_count(pony: Variant) -> String:
@@ -451,8 +474,7 @@ func _sense_vr_brushes(game: Node, dt: float) -> void:
 ## Wing preening: the game's own petting on her wing (VR hand or desktop pet).
 func _sense_preening(game: Node, dt: float) -> void:
 	for pony: Variant in _ponies(game):
-		var identity: Variant = pony.get("identity")
-		if identity == null or not identity.has_method("has_wings") or not identity.has_wings(): continue
+		if not _winged(pony): continue
 		var touch: Node = pony.get("touch_body")
 		if touch == null or not bool(touch.get("petting")) or str(touch.get("pet_region")) != "wing": continue
 		if not _willing(pony): _turn_away(pony); continue
@@ -506,6 +528,7 @@ func _preen_feather(pony: Node3D, feather: Node3D, toward: Vector3, dt: float) -
 	(session.feathers as Array).erase(feather)
 	session.smoothed = int(session.smoothed) + 1
 	var game := _game()
+	_glow(feather, 0.0)
 	var loose: Node3D = FEATHERS.detach(feather, game if game != null else get_tree().current_scene)
 	if loose != null: _play_feather(loose.global_position)
 	var expressions: Variant = pony.get("expressions")
@@ -539,10 +562,158 @@ func _spawn_ruffled(pony: Node3D, session: Dictionary) -> void:
 		if made.is_empty() and int(session.scatter_tries) < 24:
 			session.spawned = false
 			return
+	var tint := _feather_tint(pony)
+	for feather: Node3D in made: FEATHERS.tint(feather, tint)
 	session.feathers = made
 	session.total = made.size()
+	session.unseated = made.duplicate()
+	session.seat_wait = SEAT_WAIT
+	session.seat_tries = 0
+	var inventory: Node = _game().get("inventory") if _game() != null else null
+	session.glow = inventory != null and not bool(inventory.get("_desktop"))
 	if made.is_empty():
 		print("[grooming] no feather bones to ruffle on %s; preening by petting time instead" % _pony_id(pony))
+
+
+## Darker than a light wing, lighter than a dark one (her wings share her coat).
+func _feather_tint(pony: Node3D) -> Color:
+	var coat := FEATHERS.coat_of(pony)
+	return coat.darkened(FEATHER_DARKEN) if coat.get_luminance() > 0.5 else coat.lightened(FEATHER_LIGHTEN)
+
+
+## Moves each new feather onto the outer face of its wing (the side away from her body, the one
+## you see standing beside her). Her wing meshes are skinned on the CPU in the pose she is drawn in
+## (read in her skeleton's skeleton_updated, after the open-wing hold), and a ray from outside the
+## wing onto the feather's spot stops at the first wing vertices it passes: the drawn surface, not
+## the touch hulls (convex, so they stand off a curved wing). The hulls give the surface's facing.
+func _seat_feathers(pony: Node3D, session: Dictionary) -> void:
+	var pending: Array = session.get("unseated", [])
+	if pending.is_empty() or bool(session.get("seat_hooked", false)): return
+	if int(session.seat_wait) > 0:
+		session.seat_wait = int(session.seat_wait) - 1
+		return
+	var skeleton: Skeleton3D = pony.get("skeleton") as Skeleton3D
+	if skeleton == null: pending.clear(); return
+	session.seat_hooked = true
+	skeleton.skeleton_updated.connect(_seat_now.bind(pony, skeleton), CONNECT_ONE_SHOT)
+
+
+func _seat_now(pony: Node3D, skeleton: Skeleton3D) -> void:
+	if not is_instance_valid(pony) or not _sessions.has(pony): return
+	var session: Dictionary = _sessions[pony]
+	session.seat_hooked = false
+	var pending: Array = session.get("unseated", [])
+	session.seat_tries = int(session.seat_tries) + 1
+	var give_up := int(session.seat_tries) >= SEAT_TRIES
+	var size := float(pony.get("body_scale")) if pony.get("body_scale") != null else 1.0
+	var frame := pony.global_transform.orthonormalized()
+	var cloud := _wing_cloud(pony, skeleton)
+	var touch: Node = pony.get("touch_body")
+	for feather: Variant in pending.duplicate():
+		if not is_instance_valid(feather): pending.erase(feather); continue
+		if _seat_outside(touch, feather, frame, size, cloud) or give_up: pending.erase(feather)
+	# Not found yet (her wings still settling): try again a few frames on.
+	if not pending.is_empty(): session.seat_wait = SEAT_RETRY_FRAMES
+
+
+## Her wing vertices in world space, as drawn now: vertices mainly moved by a wing or feather bone.
+func _wing_cloud(pony: Node3D, skeleton: Skeleton3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var model: Node = pony.get("model") if pony.get("model") is Node else pony
+	var all: Array = (model as Node).find_children("*", "MeshInstance3D", true, false)
+	var wingy: Array = all.filter(func(m: MeshInstance3D) -> bool: return "wing" in m.name.to_lower())
+	var wing_bone := {}
+	for b in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(b).to_lower()
+		if "wing" in n or "feather" in n: wing_bone[b] = true
+	if wing_bone.is_empty(): return out
+	var to_world := skeleton.global_transform
+	for mi: MeshInstance3D in (wingy if not wingy.is_empty() else all):
+		if not mi.is_visible_in_tree() or mi.mesh == null or mi.skin == null: continue
+		var skin: Skin = mi.skin
+		var binds: Array[Transform3D] = []
+		var bones: PackedInt32Array = []
+		for i in skin.get_bind_count():
+			var bone := skin.get_bind_bone(i)
+			if bone < 0: bone = skeleton.find_bone(skin.get_bind_name(i))
+			bones.append(bone)
+			binds.append(to_world * skeleton.get_bone_global_pose(bone) * skin.get_bind_pose(i) if bone >= 0 else Transform3D.IDENTITY)
+		for surface in mi.mesh.get_surface_count():
+			var arrays: Array = mi.mesh.surface_get_arrays(surface)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			if arrays[Mesh.ARRAY_BONES] == null or arrays[Mesh.ARRAY_WEIGHTS] == null: continue
+			var vb: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var vw: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			if verts.is_empty() or vb.size() < verts.size(): continue
+			var per := vb.size() / verts.size()
+			for v in verts.size():
+				# Skip all but wing vertices before skinning them (princess bodies are one big mesh).
+				var main := -1
+				var main_weight := 0.0
+				for k in per:
+					var w := vw[v * per + k]
+					if w > main_weight and vb[v * per + k] < bones.size(): main_weight = w; main = bones[vb[v * per + k]]
+				if not wing_bone.has(main): continue
+				var point := Vector3.ZERO
+				for k in per:
+					var w := vw[v * per + k]
+					var bind := vb[v * per + k]
+					if w > 0.0 and bind < binds.size(): point += (binds[bind] * verts[v]) * w
+				out.append(point)
+	return out
+
+
+func _seat_outside(touch: Node, feather: Node3D, frame: Transform3D, size: float, cloud: PackedVector3Array) -> bool:
+	if cloud.is_empty(): return false
+	var root: Vector3 = FEATHERS.root_point(feather)
+	var tip: Vector3 = FEATHERS.tip_point(feather)
+	var local := frame.affine_inverse() * root
+	var side := 1.0 if local.x >= 0.0 else -1.0
+	var out := (frame.basis * Vector3(side, 0.35, 0.0)).normalized()
+	var start := root + out * 0.6 * size
+	var dir := -out
+	# The wing surface: the first wing vertices the ray passes within SEAT_RADIUS of.
+	var radius := SEAT_RADIUS * size
+	var depth := INF
+	for p: Vector3 in cloud:
+		var d := (p - start).dot(dir)
+		if d < 0.0 or d > 0.75 * size or d >= depth: continue
+		if ((p - start) - dir * d).length_squared() <= radius * radius: depth = d
+	if depth == INF: return false
+	var surface := start + dir * depth
+	# Facing from her touch hull there, else straight out.
+	var normal := out
+	if touch != null and touch.has_method("desktop_offer"):
+		var hit: Dictionary = touch.desktop_offer(start, root - out * 0.15 * size)
+		if not hit.is_empty() and str(hit.get("region", "")) == "wing" and Vector3(hit.normal).dot(out) > 0.1:
+			normal = Vector3(hit.normal).normalized()
+	var along := tip - root
+	along = along - normal * along.dot(normal)
+	if along.length() < 0.0001: along = (frame.basis.z - normal * frame.basis.z.dot(normal))
+	# Vane along the wing, tilted a little off it; flat face outward.
+	var direction := (along.normalized() + normal * FEATHER_TILT).normalized()
+	var scale := feather.global_basis.get_scale()
+	feather.global_transform = Transform3D(Basis.looking_at(direction, normal).scaled(scale), surface + normal * FEATHER_LIFT * size)
+	if feather.has_meta("spa_rest"): feather.remove_meta("spa_rest")
+	return true
+
+
+## VR: a soft pulsing glow on the feathers still to preen.
+func _glow_feathers(session: Dictionary) -> void:
+	if not bool(session.get("glow", false)): return
+	var k := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.001 * TAU * VR_GLOW_RATE)
+	for feather: Variant in session.feathers:
+		if is_instance_valid(feather): _glow(feather, lerpf(VR_GLOW.x, VR_GLOW.y, k))
+
+
+func _glow(feather: Node3D, energy: float) -> void:
+	for mi: MeshInstance3D in FEATHERS.meshes(feather):
+		for surface in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(surface) as StandardMaterial3D
+			if m == null: continue
+			m.emission_enabled = energy > 0.0
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = energy
 
 
 # ---------------------------------------------------------------- sessions
@@ -584,7 +755,8 @@ func _begin(pony: Node3D, tool: String) -> Dictionary:
 	skeleton.add_child(pose)
 	var session := {"tool": tool, "good": 0.0, "last": Time.get_ticks_msec(), "pose": pose, "side": pose.side,
 		"done": false, "shake": -1.0, "wings": null, "aside": false, "ending": false,
-		"feathers": [], "total": 0, "smoothed": 0, "work": {}, "spawned": false}
+		"feathers": [], "total": 0, "smoothed": 0, "work": {}, "spawned": false,
+		"unseated": [], "seat_wait": 0, "seat_tries": 0, "seat_hooked": false, "glow": false}
 	_sessions[pony] = session
 	var expressions: Variant = pony.get("expressions")
 	if expressions != null and expressions.has_method("fluster") and tool == "preen": expressions.fluster(0.6)
@@ -641,6 +813,8 @@ func _animate_sessions(delta: float) -> void:
 		if tool == "preen" and session.wings != null and is_instance_valid(session.wings):
 			var wings: Node = session.wings
 			_spawn_ruffled(pony, session)
+			_seat_feathers(pony, session)
+			_glow_feathers(session)
 			# Steady while the ruffled feathers are on (they ride her feather bones); a soft flex before.
 			var hold := WING_HOLD if bool(session.spawned) else WING_HOLD - 0.08 * sin(float(pose.phase) * 1.3) * a
 			if float(session.shake) >= 0.0:

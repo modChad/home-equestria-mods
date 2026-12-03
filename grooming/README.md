@@ -1,6 +1,6 @@
 # Grooming
 
-- **Version:** 1.0.4
+- **Version:** 1.0.5
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop and VR
@@ -41,10 +41,10 @@ Hold the Coat Brush and stroke her neck, back, sides, shoulders, chest, rump, fl
 
 She leans into the brush, lowers her head and sways with the strokes. A long brushing ends with a happy stretch.
 
-### Wing preening (pegasi and alicorns)
+### Wing preening (pegasi and princesses)
 
 1. **Open her wings.** Pet her wing with an empty hand. She spreads her wings with a flap and turns her head back toward them.
-2. **Preen.** A few ruffled feathers now stick out of her wings.
+2. **Preen.** A few ruffled feathers now stick out of the outer face of her wings, in a shade darker than a light wing or lighter than a dark one. In VR they glow softly too.
    - **Desktop:** with nothing in your hand, aim at a ruffled feather and hold the mouse button.
    - **VR:** put your fingers or palm on a ruffled feather.
 
@@ -52,6 +52,8 @@ She leans into the brush, lowers her head and sways with the strokes. A long bru
 3. **Finish.** Once every ruffled feather is done, she shakes her wings out with three big flaps and folds them.
 
 Her wings stay open for 10 seconds between preens. If you step away for longer, she folds them again.
+
+Changelings can't be preened. Queen Chrysalis (from the Queen Chrysalis mod) can, while she's disguised as a pegasus or a princess.
 
 On desktop, a hint under the crosshair shows what a click will do, along with your progress, such as `Hold click · Brush coat 40%` or `Hold click · Preen feather 2/4`.
 
