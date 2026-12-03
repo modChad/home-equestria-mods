@@ -20,6 +20,8 @@
 - **Typing:** game 0.3.1 empties the InputMap of gameplay keys while a text field has focus (`world/ui/typing_guard.gd`; Typing Lock retired). Raw key checks (`Input.is_key_pressed`, `physical_keycode`) still fire: guard them with `preload("res://world/ui/typing_guard.gd").active()`. For someone else's mod, patch it (mod.json `patches` + `extends`, like `pegasus_ride_v2_patch` and Dance Mod fixes). Headless checks with `--path` load the player's installed packs too (`user://mods`).
 - **Headless checks:** in a `--script` SceneTree, autoloads (e.g. `Mods`) aren't there yet in `_init`; `await process_frame` first.
 - **Testing new animations:** the dev has given the user permission to bypass his rules (e.g. joint limits) when testing new animations.
+- **Godot `Transform3D(...)` text is row-major:** `var_to_str`/JSON strings list the basis rows (xx, xy, xz, yx, ...) then the origin. A Blender/Python tool that treats the 9 numbers as columns stores every rotation inverted (unfplap face-sit, 2026-12-01). Check a round trip through Godot itself, not only through your own tool.
+- **Joint limits are off for pose work (user instruction, 2026-11-30):** ignore `pony_joint_limits.gd` ranges when authoring or testing poses (bypass them, e.g. Idle Life's `_turn(..., free = true)`); use pony anatomy instead (see AGENTS.md: forelegs like human arms, hind legs zig-zag, bends in the leg's own plane). Joint ranges only: age, consent and eligibility rules are unchanged.
 - **Docs:** after a build, update the mod's line in MOD_IDEAS.md and its notes in the project (`mods/notes/<id>.md`); game bugs go in BUGS.md, general lessons here.
 - **Git:** pull only, never push, no commits.
 
@@ -33,6 +35,8 @@
 - **Props (Fishing 0.4.0):** alternatively read the glb at bake time with `GLTFDocument.append_from_file` + `generate_scene` and save a `.scn` (no editor import needed); convert curve objects to meshes before export; `render_viewport_to_path` writes to /tmp, so render with `bpy.ops.render.render(write_still=True)` to a project path instead.
 
 ## Joint limits (pony rig)
+
+_Reference only: the user has said to ignore these limits for pose work (see the note above)._
 
 - **Where:** `world/characters/locomotion/pony_joint_limits.gd`, on each pony as `joint_limits` (`constrain(bone, basis)`; runs in C++ through `native/pony_solver` when that loads). Any bone turn a mod makes through it is clamped, so a turn past a limit silently does little or nothing.
 - **How they're made:** not hand-set. For each leg, spine, neck and head bone, the hinge axis and range come from the game's own animation clips (the largest bend in them, plus 5°; plus 3° of sideways "swing"). Then floors: shoulder/flank at least −28..35°, upperArm/femur at least −45..35°, spine at least −8..8°, neck/head at least −30..30° with 28° swing. A bend the clips never make (e.g. a joint bent the "wrong" way) is clamped to about 5°.

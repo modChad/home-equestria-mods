@@ -1,0 +1,14 @@
+{
+	"id": "hayburger_fixes",
+	"name": "Hayburger Fixes",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Fixes for the Hayburger: customers can get through the door again and come straight to the counter, fed ponies get their turn to leave, up to three more customers wait in single file behind the three at the counter, a short bell dings when a pony orders, a burger whose customer left is cleared from the tray, the scraps bin glows with \"LMB to dispose\", picking a customer up pauses her visit, ponies don't rest in the doorway, a pony served at the counter waits 4 game hours before ordering there again, and a customer stuck on her way is sent back to her spawn point.",
+	"game_version": "0.3.2-maredev",
+	"extends": [
+		"res://mods/hayburger_fixes/ext/hayburger_customers.gd",
+		"res://mods/hayburger_fixes/ext/hayburger_workbench.gd",
+		"res://mods/hayburger_fixes/ext/hayburger_hands.gd",
+		"res://mods/hayburger_fixes/ext/rest_placement.gd"
+	]
+}

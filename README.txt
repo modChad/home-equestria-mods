@@ -19,6 +19,7 @@ Mods:
   grooming 1.0.4            brushes and wing preening, princesses included
   dance_mod_patch 1.0.0     a typed "y" no longer starts or stops a dance (patch for the bundled Dance Mod 2.1.1)
   hair_lite 1.0.1           every pony's mane and tail with far fewer triangles, for Quest 3 framerates
+  hayburger_fixes 1.0.0     customers get in and out of the Hayburger, a single-file queue, an order bell and other fixes
   horn_glow 1.1.1           a unicorn's magic glows around the horn itself, with a soft hum
   horn_touch 1.0.0          stroke a unicorn's horn: a zap and a daze unless she's a close friend
   idle_life 1.5.0           twenty-one idles, princess scroll, quill, tea, shoe, sun and moon, and mood reactions
