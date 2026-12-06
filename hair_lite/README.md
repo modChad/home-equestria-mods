@@ -1,8 +1,8 @@
 # Lighter Hair
 
-- **Version:** 1.0.1
+- **Version:** 1.1.0
 - **By:** modChad
-- **Made for:** Home: Equestria 0.3.1-maredev
+- **Made for:** Home: Equestria 0.3.2-maredev
 - **Works on:** desktop and VR
 
 Every pony's mane and tail with far fewer triangles, for better framerates (made with the Quest 3 in mind). Same look, rig, colours and tail physics.
@@ -21,9 +21,26 @@ Every pony's mane and tail with far fewer triangles, for better framerates (made
 
 The Mane 6's far-away hair (past 12 m) is halved too, and so is Applejack's hat (2,668 to 1,088 triangles).
 
+## Other mods' ponies
+
+Ponies added by other mods (for example Dazzlings Ponified, or Apogee and Delta Vee) are lightened automatically when they appear, with no list to keep up to date:
+
+- Hair over 30,000 triangles is cut to about a quarter, hair over 6,000 to about half.
+- Things they wear (pendants, hats...) over 4,000 triangles are halved.
+
+| | Before | After |
+|---|---|---|
+| Adagio Dazzle | 86,496 | 20,800 |
+| Delta Vee | 64,960 | 23,104 |
+| Sonata Dusk | 19,712 | 7,936 |
+| Aria Blaze | 14,048 | 7,104 |
+| Dazzlings' pendant | 8,288 | 3,808 |
+
+The first time each one appears there's a short pause while it's reduced; after that it's loaded from the mod's data folder. Those mods' own files aren't changed.
+
 ## Install
 
-Put `hair-lite-v1.0.1.pck` in the game's `mods` folder and switch it on in **Settings → Mods**, then restart the game.
+Put `hair-lite-v1.1.0.pck` in the game's `mods` folder and switch it on in **Settings → Mods**, then restart the game.
 
 ## Things to know
 
@@ -37,4 +54,5 @@ Put `hair-lite-v1.0.1.pck` in the game's `mods` folder and switch it on in **Set
 
 ## Changes
 
+- **1.1.0:** for game 0.3.2. Other mods' ponies are lightened automatically (hair and worn pieces).
 - **1.0.1:** Applejack's hat halved (2,668 to 1,088 triangles).

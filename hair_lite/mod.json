@@ -1,8 +1,9 @@
 {
 	"id": "hair_lite",
 	"name": "Lighter Hair",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"author": "modChad",
-	"description": "Every pony's mane and tail with far fewer triangles, for better framerates on Quest 3: the Mane 6 cut to about a quarter (Pinkie 106k to 21k), Anon's pony hair to a third, any background pony hair part over 6k halved, and Applejack's hat halved (2,668 to 1,088). Same look, rig, colours and tail physics.",
-	"game_version": "0.3.1-maredev"
+	"description": "Every pony's mane and tail with far fewer triangles, for better framerates on Quest 3: the Mane 6 cut to about a quarter (Pinkie 106k to 21k), Anon's pony hair to a third, any background pony hair part over 6k halved, and Applejack's hat halved (2,668 to 1,088). Also lightens other mods' ponies automatically (hair over 6k, worn pieces like pendants over 4k), e.g. Adagio 86k to 21k. Same look, rig, colours and tail physics.",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/hair_lite/main.gd"
 }

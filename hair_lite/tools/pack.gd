@@ -1,5 +1,5 @@
 extends SceneTree
-## Packs Lighter Hair: mods/hair_lite/mod.json + a mod.built.json marker + every reduced file
+## Packs Lighter Hair: mods/hair_lite/mod.json, main.gd + a mod.built.json marker + every reduced file
 ## staged by reduce_hair.gd under res://build/hair_lite/stage/, each at the game path it replaces.
 ## (mods/build_packs.sh can't build this mod: it only packs files inside the mod's own folder.)
 ##   godot --headless --xr-mode off --path <project> --script res://mods/hair_lite/tools/pack.gd -- <out.pck>
@@ -13,7 +13,8 @@ func _init() -> void:
 	var f := FileAccess.open(stamp, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"id": "hair_lite", "version": str(manifest.version), "game_version": str(ProjectSettings.get_setting("application/config/version", "")), "godot": Engine.get_version_info().string}, "\t"))
 	f.close()
-	var files := {MOD + "mod.json": ProjectSettings.globalize_path(MOD + "mod.json"), MOD + "mod.built.json": stamp}
+	var files := {MOD + "mod.json": ProjectSettings.globalize_path(MOD + "mod.json"), MOD + "mod.built.json": stamp,
+		MOD + "main.gd": ProjectSettings.globalize_path(MOD + "main.gd")}   # entry: other mods' ponies (1.1.0)
 	_walk(STAGE, files)
 	if files.size() <= 2: printerr("MOD_BUILD_FAILED nothing staged in ", STAGE); quit(1); return
 	var packer := PCKPacker.new()
