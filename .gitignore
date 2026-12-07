@@ -13,3 +13,6 @@ milky_way/
 lively_manes_and_tails/
 cuddlebug_debug/
 queen_chrysalis_patch/
+
+# Source art (large .blend/.glb), not needed to build or play
+marry_that_mare/assets/

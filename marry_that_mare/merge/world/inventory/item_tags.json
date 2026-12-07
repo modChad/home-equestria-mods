@@ -1,0 +1,78 @@
+{
+	"tags": {
+		"food:mtm-shovel": [
+			"tool",
+			"giftable"
+		],
+		"food:mtm-gem-map": [
+			"tool",
+			"giftable"
+		],
+		"food:mtm-rock": [
+			"collectible"
+		],
+		"food:mtm-gem-sapphire": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-gem-ruby": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-gem-emerald": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-gem-amethyst": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-gem-topaz": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-gem-diamond": [
+			"gem",
+			"collectible"
+		],
+		"food:mtm-chain": [
+			"collectible"
+		],
+		"food:mtm-necklace-sapphire": [
+			"collectible"
+		],
+		"food:mtm-necklace-ruby": [
+			"collectible"
+		],
+		"food:mtm-necklace-emerald": [
+			"collectible"
+		],
+		"food:mtm-necklace-amethyst": [
+			"collectible"
+		],
+		"food:mtm-necklace-topaz": [
+			"collectible"
+		],
+		"food:mtm-necklace-diamond": [
+			"collectible"
+		]
+	},
+	"values": {
+		"food:mtm-shovel": 0,
+		"food:mtm-gem-map": 0,
+		"food:mtm-rock": 1,
+		"food:mtm-gem-sapphire": 25,
+		"food:mtm-gem-ruby": 25,
+		"food:mtm-gem-emerald": 25,
+		"food:mtm-gem-amethyst": 25,
+		"food:mtm-gem-topaz": 25,
+		"food:mtm-gem-diamond": 60,
+		"food:mtm-chain": 10,
+		"food:mtm-necklace-sapphire": 80,
+		"food:mtm-necklace-ruby": 80,
+		"food:mtm-necklace-emerald": 80,
+		"food:mtm-necklace-amethyst": 80,
+		"food:mtm-necklace-topaz": 80,
+		"food:mtm-necklace-diamond": 150
+	}
+}

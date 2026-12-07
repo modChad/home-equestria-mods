@@ -1,0 +1,12 @@
+{
+	"id": "marry_that_mare",
+	"name": "Marry that Mare!",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Marry your mare: dig for a gem (or buy one), a friend brings a chain, Rarity makes the heart necklace, kneel and propose, book an officiant together, and hold the wedding at the Town Hall with your friends and her family, then a cider reception.",
+	"game_version": "0.3.3.2-maredev",
+	"entry": "res://mods/marry_that_mare/main.gd",
+	"extends": [
+		"res://mods/marry_that_mare/ext/hand_feeding.gd"
+	]
+}

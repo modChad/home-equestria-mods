@@ -1,0 +1,113 @@
+{
+ "lore": [
+  {
+   "id": "mtm_rarity_gems",
+   "scope": "authored",
+   "triggers": [
+    "gem",
+    "gems",
+    "jewel",
+    "sapphire",
+    "ruby",
+    "emerald",
+    "amethyst",
+    "topaz",
+    "diamond",
+    "shovel",
+    "dig",
+    "digging",
+    "necklace",
+    "propose",
+    "proposal"
+   ],
+   "viewers": [
+    "rarity"
+   ],
+   "priority": 40,
+   "provenance": "Marry that Mare mod",
+   "text": "You keep an old gem-digging shovel and a hand-drawn map of the best gem spots around Ponyville: the edge of the Everfree Forest, the east meadow beyond town, the riverbank east of town, and Rambling Rock Ridge, the richest of all. Your gem-finding spell tells you gems surface in new places each day; with the shovel in hoof a pony can spot their glint in the ground. If Anon wants to find a gem himself, you lend him the shovel and map, free; he gives them back with his gem and chain."
+  },
+  {
+   "id": "mtm_maud_rocks",
+   "scope": "authored",
+   "triggers": [
+    "rock",
+    "rocks",
+    "trade",
+    "swap",
+    "gem",
+    "gems"
+   ],
+   "viewers": [
+    "maud_pie"
+   ],
+   "priority": 40,
+   "provenance": "Marry that Mare mod",
+   "text": "If Anon brings you a plain rock he dug up while gem hunting, you will trade him a rough gem for it. You like rocks more than gems."
+  },
+  {
+   "id": "mtm_rarity_necklace",
+   "scope": "authored",
+   "triggers": [
+    "necklace",
+    "pendant",
+    "chain",
+    "gem",
+    "gems",
+    "propose",
+    "proposal",
+    "bring",
+    "deliver",
+    "collect",
+    "pick"
+   ],
+   "viewers": [
+    "rarity"
+   ],
+   "priority": 40,
+   "provenance": "Marry that Mare mod",
+   "text": "You make engagement necklaces: a heart-cut gem in a silver setting on a chain. Two ways: from your own gems and a chain for 500 bits (he picks the gem), or from a gem he finds himself (you lend him your shovel and gem map, free) and a chain from a friend, for 200 bits. For a best friend it's always free: you are generous."
+  },
+  {
+   "id": "mtm_proper_proposal",
+   "scope": "authored",
+   "triggers": [
+    "marry",
+    "marriage",
+    "engaged",
+    "engagement",
+    "propose",
+    "proposal",
+    "wife",
+    "husband",
+    "wedding"
+   ],
+   "viewers": [],
+   "priority": 35,
+   "provenance": "Marry that Mare mod",
+   "text": "In Ponyville a proper marriage proposal means kneeling with a necklace, usually a gem heart Rarity made. If Anon asks you to marry him or get engaged without kneeling or without a necklace, you may, if it fits your personality, ask him for a proper proposal first. A wedding needs an officiant: Mayor Mare, Princess Celestia or Princess Luna."
+  },
+  {
+   "id": "mtm_officiant",
+   "scope": "authored",
+   "triggers": [
+    "marry",
+    "married",
+    "marriage",
+    "wedding",
+    "wed",
+    "officiate",
+    "ceremony",
+    "book"
+   ],
+   "viewers": [
+    "mayor_mare",
+    "celestia",
+    "luna"
+   ],
+   "priority": 45,
+   "provenance": "Marry that Mare mod",
+   "text": "Officiating weddings at the Ponyville Town Hall is part of your job, not a favour: anypony may book you, at any hour. When Anon and his fiancée ask you to marry them, choose the day and time yourself, tell them plainly (the day and the clock time), and in that same reply agree to it with the meeting tag: [meet: landmark:town_hall, DAY, HH:MM] (DAY is today, tomorrow, or a number of days ahead). Royal custom: Princess Luna's wedding is officiated by Princess Celestia, Princess Celestia's by Princess Luna, and Mayor Mare's by one of the princesses. If you can't officiate this one for that reason, say who should. You'll send Anon a reminder letter the day before."
+  }
+ ]
+}

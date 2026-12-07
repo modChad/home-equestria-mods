@@ -1,0 +1,274 @@
+{
+	"mtm-shovel": {
+		"name": "Rarity's gem shovel",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's old gem-digging shovel. Hold it to see the dig zones on your map; click a glint in the ground to dig. (Marry that Mare)",
+		"mass": 1.1,
+		"size_m": [
+			0.16,
+			0.08,
+			0.78
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/shovel"
+	},
+	"mtm-gem-map": {
+		"name": "Rarity's gem map",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A hand-drawn map of the best gem spots: the Everfree edge, the east meadow, the riverbank east of town and Rambling Rock Ridge. (Marry that Mare)",
+		"mass": 0.05,
+		"size_m": [
+			0.21,
+			0.01,
+			0.15
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_map"
+	},
+	"mtm-rock": {
+		"name": "Plain rock",
+		"category": "junk",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Just a rock from a dig. Maud Pie might trade a gem for it. (Marry that Mare)",
+		"mass": 0.4,
+		"size_m": [
+			0.08,
+			0.06,
+			0.07
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/rock"
+	},
+	"mtm-gem-sapphire": {
+		"name": "Rough sapphire",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rough blue sapphire, fresh from the ground. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_sapphire"
+	},
+	"mtm-gem-ruby": {
+		"name": "Rough ruby",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rough red ruby, fresh from the ground. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_ruby"
+	},
+	"mtm-gem-emerald": {
+		"name": "Rough emerald",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rough green emerald, fresh from the ground. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_emerald"
+	},
+	"mtm-gem-amethyst": {
+		"name": "Rough amethyst",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rough purple amethyst, fresh from the ground. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_amethyst"
+	},
+	"mtm-gem-topaz": {
+		"name": "Rough topaz",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rough golden topaz, fresh from the ground. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_topaz"
+	},
+	"mtm-gem-diamond": {
+		"name": "Rough diamond",
+		"category": "gems",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rare rough diamond. It catches the light even uncut. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.035,
+			0.03,
+			0.04
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/gem_diamond"
+	},
+	"mtm-chain": {
+		"name": "Plain silver chain",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A fine, plain silver chain, a gift from a friend who has heard the rumours. Rarity could turn it into a necklace. (Marry that Mare)",
+		"mass": 0.02,
+		"size_m": [
+			0.19,
+			0.08,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/chain"
+	},
+	"mtm-necklace-sapphire": {
+		"name": "Sapphire heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut blue sapphire in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_sapphire"
+	},
+	"mtm-necklace-ruby": {
+		"name": "Ruby heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut red ruby in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_ruby"
+	},
+	"mtm-necklace-emerald": {
+		"name": "Emerald heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut green emerald in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_emerald"
+	},
+	"mtm-necklace-amethyst": {
+		"name": "Amethyst heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut purple amethyst in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_amethyst"
+	},
+	"mtm-necklace-topaz": {
+		"name": "Topaz heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut golden topaz in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_topaz"
+	},
+	"mtm-necklace-diamond": {
+		"name": "Diamond heart necklace",
+		"category": "gems",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's work: a heart-cut diamond in a silver setting, on the chain a friend gave you. Made for someone special. (Marry that Mare)",
+		"mass": 0.03,
+		"size_m": [
+			0.19,
+			0.09,
+			0.21
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/necklace_diamond"
+	}
+}
