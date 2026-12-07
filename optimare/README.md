@@ -1,11 +1,22 @@
 # Optimare
 
-- **Version:** 1.0.0
+- **Version:** 1.1.0
 - **By:** modChad
-- **Made for:** Home: Equestria 0.3.1-maredev
+- **Made for:** Home: Equestria 0.3.2-maredev
 - **Works on:** desktop and VR
 
 General performance tweaks for the game's own models, made with the Quest 3 in mind. Each version takes on a little more; the look stays the same.
+
+## 1.1.0: VRAM report
+
+Press **Ctrl+Alt+V** in a world to see where your video memory goes. It's written to `vram_report.txt` in the game's user folder and printed in the log. It shows:
+
+- the renderer's totals (video memory, textures, buffers)
+- terrain regions loaded
+- textures used by materials, by folder, plus the 30 biggest
+- meshes, by zone or building
+
+Texture and mesh sizes are estimates (Godot gives no exact per-item size); the totals are exact. It only reads, it changes nothing. Replaces the separate VRAM Report debug tool.
 
 ## 1.0.0: Celestia and Luna
 
@@ -22,7 +33,7 @@ Bodies, manes, tails and horns are untouched. Every vertex is kept, so mods that
 
 ## Install
 
-Put `optimare-v1.0.0.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
+Put `optimare-v1.1.0.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
 
 ## Things to know
 
@@ -31,4 +42,4 @@ Put `optimare-v1.0.0.pck` in the game's `mods` folder, switch it on in **Setting
 ## Building
 
 1. From the project root: `godot --headless --xr-mode off --path . --script res://mods/optimare/tools/reduce.gd` (writes `build/optimare/stage/`; the targets are in `TARGETS` at the top of the script).
-2. `mods/build_packs.sh optimare` (packs with `tools/pack.gd`).
+2. `mods/build_packs.sh optimare` (packs with `tools/pack.gd`, which also adds `main.gd`, the VRAM report).

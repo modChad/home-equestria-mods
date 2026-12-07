@@ -1,8 +1,9 @@
 {
 	"id": "optimare",
 	"name": "Optimare",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"author": "modChad",
-	"description": "General performance tweaks for the game's own models, for better framerates on Quest 3. 1.0.0: Celestia and Luna. Celestia's shoes cut to a quarter (14,336 to 3,840 triangles); both princesses' folded and open wings, crowns and collars roughly halved. Same look.",
-	"game_version": "0.3.1-maredev"
+	"description": "General performance tweaks for the game's own models. Celestia's shoes cut to a quarter; both princesses' wings, crowns and collars roughly halved. Same look. 1.1.0: VRAM report, press Ctrl+Alt+V in a world to see where your video memory goes (saved to vram_report.txt).",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/optimare/main.gd"
 }
