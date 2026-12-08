@@ -1,0 +1,1308 @@
+extends Node
+## Lively Manes and Tails: hair chains. The Mane Six's manes have no bones down the hair: each is
+## skinned to two points only, her head and her chest (mHead, mChest; 80-90% of every mane on one of
+## them), so it moves only as her head and neck move. And a tail's last bone can carry a long stiff
+## piece (Fluttershy: ~60% of her tail on mTail6 alone), which can only turn as a block.
+##
+## Technique inspired by Anon's Queen Chrysalis mod (chrysalis_hair.gd), written afresh here: at
+## runtime, the piece of hair locked to one bone is copied out into a mesh of its own, a small
+## chain skeleton is laid down the middle of it (the centres of slices along it) on a
+## BoneAttachment3D riding that bone, the piece is re-skinned to the chain by how far along it
+## lies, and Godot's SpringBoneSimulator3D swings the chain: it trails, bobs with her stride and
+## settles back to the shape she was modelled in. The first stretch stays put, so roots never lift.
+## Nothing on disk changes: the game's meshes (or Lighter Hair's) are read, not edited.
+##
+## Up close the game draws all her hair as one merged mesh (hybrid_near_mesh.gd, "Hair" on her hair
+## skeleton). While a pony's chains are active her merged hair (or, without it, her rig mane and
+## tail) is hidden and her hair is drawn from: the mane's remainder, the mane pieces on chains, the
+## tail's remainder and its tip on a chain. Far away (her hair LOD, or the far tier) it all goes
+## back to the game's own.
+##
+## The tail tip's chain also straightens toward a level line while she gallops (set_tip_straight),
+## so the piece's own modelled curve evens out; the tail layer's motions bend the tail above it.
+
+const OWN := &"lmt_chain"
+const MANE_RIG := preload("res://mods/lively_manes_and_tails/mane_rig.gd")
+## Who gets chains (0.2.2: all the Mane Six). Per pony: which parts.
+##   bone: the hair-skeleton bone the piece is locked to; chain: joints; axis: how "along" runs
+##   ("down" by height, for hanging hair; "out" by distance from the bone, for a tail's end piece).
+##   stiffness (return to her modelled shape), drag, gravity (at body size 1). Tuned headless on her
+##   real hair (2026-11-29): a 4 cm trot bob swings the mane ~12°, easing into a 1.8 m/s pace ~30°
+##   at most, standing still ~1° of sag (Chrysalis's 1.6/0.45/0.3 gave 24° / 74° / 10° here).
+##   `mane tune` changes them live for testing.
+## 0.2.2: Anon's way first (user, 2026-11-29): Anon's spring values (mane 1.6/0.45/0.3, tail
+##   1.2/0.4/0), no collision shapes, and the manes ride her real head skeleton's bones ("ride":
+##   "head": the OpenPony head's mHead/mChest, which the game copies onto the hair skeleton) instead
+##   of the hair skeleton's copies. The tail tip stays on the hair skeleton (its tail physics lives there).
+##   And her whole mane goes on chains, as Chrysalis's does (Anon puts all of hers on her head bone):
+##   "bones" takes every vertex her head, neck and chest bones carry, placed as she stands, so each
+##   lock (Fluttershy: one each side) is one long chain from her crown to the ends on her chest,
+##   bending along its whole length, where the head and chest pieces of 0.2.1 moved as separate
+##   blocks with the blended band between them left behind. Springs matched to how Chrysalis's mane
+##   moves under the same test (headless, --fixed-fps 60, Anon's own script on her own model: still
+##   6°, trot 24°, gallop 49°, sharp turns 50°, sudden stop 49° per joint at most): 2.0 / 0.45 / 0.15
+##   gives Fluttershy ~3 / 24 / 52 / 54 / 47°. SwingLimit softens anything past 40° toward 60°, so a
+##   lock can never fold over.
+const PONIES := {
+	# 0.2.3 (2026-12-03, user: "the tail bounce is perfect, I want the same thing for the manes"):
+	# every mane on strips rooted along her neck (mane_rig.gd), springs like the tail's. Here
+	# "stiffness", "drag" and "gravity" (= air) are scales of mane_rig.gd's own values (1 = as built):
+	# Rarity's curls and Rainbow Dash's spikes stiffer, Pinkie's poof bouncier. Applejack's mane tie
+	# is skinned with the lock it's tied round ("carry").
+	"twilight_sparkle": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"rarity": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.5, "drag": 1.0, "gravity": 0.8}],
+	"rainbow_dash": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.8, "drag": 1.0, "gravity": 0.6}],
+	"pinkie_pie": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.2, "drag": 0.8, "gravity": 0.6}],
+	"applejack": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0, "carry": ["ApplejackTie"]}],
+	"fluttershy": [
+		{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0},
+		{"part": "tail_tip", "mesh": "Tail", "bone": "mTail6", "chain": 4, "axis": "out", "stiffness": 1.2, "drag": 0.4, "gravity": 0.0, "tip": true},
+	],
+}
+## A vertex belongs to a piece when that bone carries at least this much of it; a triangle when all
+## three of its vertices do. Blended hair (between two bones) stays on the game's skinning.
+const LOCKED := 0.9
+## Locks: vertices this close (1 / WELD m) count as one when finding a piece's islands; islands whose
+## centres lie within LOCK_GAP (m, mesh space) are one lock with one chain.
+const WELD := 2000.0
+const LOCK_GAP := 0.07
+## A lock shorter than this (m, mesh space: a fringe, a spike, the hair under Applejack's hat or by a
+## horn) springs SHORT_STIFF times stiffer: it keeps its shape and moves less near her head.
+const SHORT_LOCK := 0.25
+const SHORT_STIFF := 2.5
+## Joint radius for the springs' collisions (m at size 1).
+const JOINT_RADIUS := 0.02
+## Collision shapes (m at size 1): her skull (the game's boop skull: centre and radius), her neck
+## (a capsule from mNeck to mHead), all kept a little inside her so they never push the hair's rest
+## shape. The floor under the tail is a plane.
+const SKULL_SHRINK := 0.85
+## Anon's Chrysalis has none; off while copying his way (0.2.2). The code is kept for later.
+const USE_COLLISIONS := false
+## SwingLimit (after each spring): a joint's swing up to SWING_SOFT passes as it is; past it, eased
+## toward SWING_MAX and never beyond (Godot's springs have no limit of their own).
+const SWING_SOFT := 40.0
+const SWING_MAX := 60.0
+const NECK_RADIUS := 0.05
+## A jump this far in a frame is a teleport (placed, carried off, set down): springs start again.
+const TELEPORT := 1.5
+const RESIZED := 0.01
+## How fast the tail tip straightens and lets go (share per second).
+const TIP_RATE := 2.0
+const CHECK := 0.25
+
+var mod: Node
+var enabled := true
+var show_debug := false
+## pony -> row: {pony, built, parts: [{part, spec, attach, chain, spring, mesh, shape, shapes, tris}],
+## remainders: {rig: mi}, rigs: [rig mesh instances], floor_xf, active, last, size, check, tip}
+var _rows: Dictionary = {}
+
+
+static func wants(pony: Node) -> bool:
+	return PONIES.has(_id(pony))
+
+
+static func _id(pony: Node) -> String:
+	var identity: Variant = pony.get("identity")
+	if identity == null: return ""
+	return str(identity.character()) if identity.has_method("character") else str(identity.get("id"))
+
+
+func track(pony: Node3D) -> void:
+	if _rows.has(pony) or not wants(pony): return
+	_rows[pony] = {"pony": pony, "built": false, "parts": [], "remainders": {}, "rigs": [], "active": false,
+		"last": Vector3.INF, "size": 1.0, "check": 0.0, "tip": 0.0}
+
+
+func forget(pony: Node) -> void:
+	if _rows.has(pony): _drop(_rows[pony])
+	_rows.erase(pony)
+
+
+func drop_all() -> void:
+	for pony: Variant in _rows.keys(): _drop(_rows[pony])
+	_rows.clear()
+
+
+func set_enabled(value: bool) -> void:
+	enabled = value
+	if not enabled:
+		for pony: Variant in _rows.keys(): _deactivate(_rows[pony])
+
+
+## 0..1: how far the tail tip's own curve evens out (the gallop's share).
+func set_tip_straight(pony: Node, amount: float) -> void:
+	if _rows.has(pony): _rows[pony].tip = clampf(amount, 0.0, 1.0)
+
+
+func reset(pony: Node) -> void:
+	if not _rows.has(pony): return
+	for p: Dictionary in _rows[pony].parts:
+		if is_instance_valid(p.spring): p.spring.call("reset")
+
+
+## `mane tune`: every pony's mane (or tail tip) springs to these values, live, not saved.
+func tune(which: String, stiffness: float, drag: float, gravity: float) -> int:
+	var n := 0
+	for pony: Variant in _rows.keys():
+		var row: Dictionary = _rows[pony]
+		for p: Dictionary in row.parts:
+			if not str(p.part).begins_with(which): continue
+			p.spec = (p.spec as Dictionary).duplicate()
+			p.spec.stiffness = stiffness; p.spec.drag = drag; p.spec.gravity = gravity
+			_spring_to_size(p, float(row.size))
+			n += 1
+	return n
+
+
+func info(pony: Node) -> String:
+	if not _rows.has(pony): return "no chains for her (only %s so far)" % ", ".join(PONIES.keys())
+	var row: Dictionary = _rows[pony]
+	if not bool(row.built): return "chains not built yet"
+	var bits: Array = []
+	for p: Dictionary in row.parts:
+		var off: Array = p.get("off", [])
+		bits.append("%s (%s%d joints, %d tris%s)" % [p.part, ("%d strips x " % int(p.strips)) if p.has("strips") else "", int(p.spec.chain), int(p.tris), ("; no " + "/".join(off)) if not off.is_empty() else ""])
+	return "%s; %s" % ["active" if bool(row.active) else "inactive (far, hair LOD, or switched off)", ", ".join(bits)]
+
+
+func _process(delta: float) -> void:
+	for pony: Variant in _rows.keys():
+		if not is_instance_valid(pony): _rows.erase(pony); continue
+		var row: Dictionary = _rows[pony]
+		row.check = float(row.check) - delta
+		if float(row.check) <= 0.0:
+			row.check = CHECK
+			_update(row)
+		if bool(row.active):
+			_follow(row, delta)
+
+
+## Every CHECK: build once she's ready, then switch on/off with her distance and the setting, and
+## keep the game's merged hair hidden while on (its LOD pass can show it again).
+func _update(row: Dictionary) -> void:
+	var pony: Node3D = row.pony
+	var want := enabled and _near(pony)
+	if want and not bool(row.built):
+		if not _build(row): return
+	if want and not bool(row.active): _activate(row)
+	elif not want and bool(row.active): _deactivate(row)
+	if bool(row.active):
+		_hide_game_hair(row)
+		if USE_COLLISIONS: _floor(row)
+
+
+func _near(pony: Node3D) -> bool:
+	if not pony.is_inside_tree() or not pony.visible: return false
+	if pony.get("sim_tier") != null and int(pony.get("sim_tier")) > 1: return false
+	if pony.get("_hair_lod") == true: return false
+	var tail: Variant = pony.get("tail_motion")
+	return tail is SkeletonModifier3D and (tail as SkeletonModifier3D).active
+
+
+# ---------------------------------------------------------------- building
+
+func _build(row: Dictionary) -> bool:
+	var pony: Node3D = row.pony
+	var sk: Variant = pony.get("hair_skeleton")
+	var hair: Variant = pony.get("hair")
+	var identity: Variant = pony.get("identity")
+	if not sk is Skeleton3D or not hair is Node or identity == null: return false
+	var prefix := str(identity.get("hair_prefix"))
+	var by_mesh := {}
+	for spec: Dictionary in PONIES[_id(pony)]:
+		var key := str(spec.mesh)
+		if not by_mesh.has(key): by_mesh[key] = []
+		(by_mesh[key] as Array).append(spec)
+	for key: String in by_mesh:
+		var rig := (hair as Node).find_child(prefix + "Devkit" + key, true, false) as MeshInstance3D
+		if rig == null or rig.mesh == null or rig.skin == null: continue
+		_split(row, rig, sk, by_mesh[key])
+	row.built = true
+	row.size = _size(pony)
+	if USE_COLLISIONS: _make_colliders(row)
+	for p: Dictionary in row.parts: _spring_to_size(p, float(row.size))
+	_deactivate(row)
+	return true
+
+
+## Copies the pieces locked to each spec's bone out of `rig` onto chains; the rest becomes the
+## remainder mesh (the game's own skinning), drawn in the rig mesh's place while active.
+func _split(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, specs: Array) -> void:
+	var skin := rig.skin
+	var binds: Array[int] = []
+	for spec: Dictionary in specs:
+		var found := -1
+		var bone := sk.find_bone(str(spec.bone))
+		for i in skin.get_bind_count():
+			if str(skin.get_bind_name(i)) == str(spec.bone) or (bone >= 0 and skin.get_bind_bone(i) == bone): found = i; break
+		binds.append(found)
+	# Spread pieces ("bones": several): a vertex is theirs when those bones together carry LOCKED of it.
+	var sets: Array = []
+	for spec: Dictionary in specs:
+		var set := {}
+		for name: Variant in spec.get("bones", [spec.bone]):
+			var bone := sk.find_bone(str(name))
+			for i in skin.get_bind_count():
+				if str(skin.get_bind_name(i)) == str(name) or (bone >= 0 and skin.get_bind_bone(i) == bone): set[i] = true
+		sets.append(set)
+	# Each skin bind as it poses now, in the space of each spec's bone (the space its chain rides in):
+	# a vertex's place there is its skinned place now (exact for any blend of bones).
+	var into: Array = []
+	for spec: Dictionary in specs:
+		var ride_inv := (sk.get_bone_global_pose(sk.find_bone(str(spec.bone)))).affine_inverse()
+		var mats: Array[Transform3D] = []
+		for i in skin.get_bind_count():
+			var bone := skin.get_bind_bone(i)
+			if bone < 0: bone = sk.find_bone(str(skin.get_bind_name(i)))
+			mats.append(ride_inv * (sk.get_bone_global_pose(bone) if bone >= 0 else Transform3D()) * skin.get_bind_pose(i))
+		into.append(mats)
+	var mesh := rig.mesh
+	var remainder := ArrayMesh.new()
+	var piece_surfaces: Array = []   # per spec: [{arrays, tris, material}]
+	for s in specs.size(): piece_surfaces.append([])
+	for si in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES] if arrays[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS] if arrays[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if index.is_empty():
+			index.resize(verts.size())
+			for i in verts.size(): index[i] = i
+		var per := bones.size() / maxi(verts.size(), 1)
+		# Which piece each vertex is locked to (-1 none).
+		var owner := PackedInt32Array(); owner.resize(verts.size()); owner.fill(-1)
+		if per > 0:
+			for v in verts.size():
+				var best := -1; var w := 0.0; var total := 0.0
+				for k in per:
+					var ww := weights[v * per + k]
+					total += ww
+					if ww > w: w = ww; best = bones[v * per + k]
+				if total <= 0.0: continue
+				for s in specs.size():
+					if specs[s].has("bones"):
+						var share := 0.0
+						for k in per:
+							if (sets[s] as Dictionary).has(bones[v * per + k]): share += weights[v * per + k]
+						if share / total >= LOCKED: owner[v] = s
+					elif binds[s] >= 0 and best == binds[s] and w / total >= LOCKED: owner[v] = s
+		var rest_tris := PackedInt32Array()
+		var tris: Array = []
+		for s in specs.size(): tris.append(PackedInt32Array())
+		for t in range(0, index.size() - 2, 3):
+			var a := index[t]; var b := index[t + 1]; var c := index[t + 2]
+			var o := owner[a]
+			if o >= 0 and owner[b] == o and owner[c] == o:
+				# (A packed array taken out of an Array is a copy: put it back.)
+				var list: PackedInt32Array = tris[o]
+				list.append_array([a, b, c])
+				tris[o] = list
+			else:
+				rest_tris.append_array([a, b, c])
+		var material := rig.get_active_material(si)
+		if not rest_tris.is_empty():
+			var copy := arrays.duplicate()
+			copy[Mesh.ARRAY_INDEX] = rest_tris
+			remainder.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, copy, [], {}, _flags(per))
+			remainder.surface_set_material(remainder.get_surface_count() - 1, material)
+		for s in specs.size():
+			if (tris[s] as PackedInt32Array).is_empty(): continue
+			# Its vertices in the chain's space: skinned as she stands now, into the spec's bone.
+			var mats: Array = into[s]
+			var local := PackedVector3Array(); local.resize(verts.size())
+			var normals_in: Variant = arrays[Mesh.ARRAY_NORMAL]
+			var tangents_in: Variant = arrays[Mesh.ARRAY_TANGENT]
+			var lnorm := PackedVector3Array(); var ltan := PackedFloat32Array()
+			if normals_in is PackedVector3Array: lnorm.resize(verts.size()); lnorm.fill(Vector3.UP)
+			if tangents_in is PackedFloat32Array: ltan = (tangents_in as PackedFloat32Array).duplicate()
+			var seen := {}
+			for i in (tris[s] as PackedInt32Array):
+				if seen.has(i): continue
+				seen[i] = true
+				var m := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+				var tot := 0.0
+				for k in per:
+					var ww := weights[i * per + k]
+					if ww <= 0.0: continue
+					var mk: Transform3D = mats[bones[i * per + k]]
+					m.basis.x += mk.basis.x * ww; m.basis.y += mk.basis.y * ww; m.basis.z += mk.basis.z * ww
+					m.origin += mk.origin * ww
+					tot += ww
+				if tot <= 0.0: continue
+				m.basis.x /= tot; m.basis.y /= tot; m.basis.z /= tot; m.origin /= tot
+				local[i] = m * verts[i]
+				if not lnorm.is_empty(): lnorm[i] = (m.basis * (normals_in as PackedVector3Array)[i]).normalized()
+				if not ltan.is_empty():
+					var tv := (m.basis * Vector3(ltan[i * 4], ltan[i * 4 + 1], ltan[i * 4 + 2])).normalized()
+					ltan[i * 4] = tv.x; ltan[i * 4 + 1] = tv.y; ltan[i * 4 + 2] = tv.z
+			(piece_surfaces[s] as Array).append({"arrays": arrays, "tris": tris[s], "material": material, "local": local, "lnorm": lnorm, "ltan": ltan})
+	# The remainder in the rig mesh's place (same skin, same skeleton).
+	var rest_mi := MeshInstance3D.new()
+	rest_mi.name = "LMT_" + String(rig.name)   # not "<prefix>Devkit…": the game's hair LOD and mesh merging look for those
+	rest_mi.set_meta(OWN, true)
+	_copy_instance(rig, rest_mi)
+	rig.get_parent().add_child(rest_mi)
+	rest_mi.transform = rig.transform
+	rest_mi.mesh = remainder
+	rest_mi.skin = rig.skin
+	rest_mi.skeleton = rest_mi.get_path_to(rig.get_node(rig.skeleton))
+	rest_mi.visible = false
+	row.remainders[rig] = rest_mi
+	(row.rigs as Array).append(rig)
+	for s in specs.size():
+		if binds[s] < 0 or (piece_surfaces[s] as Array).is_empty(): continue
+		# A piece is often several locks (Fluttershy's chest piece: one each side of her neck; her
+		# head piece: the back and the fringe): one chain each, down the middle of that lock, so
+		# no chain runs through the gap between them (inside her neck or head).
+		var locks := _locks(piece_surfaces[s])
+		# Accessories a lock carries (Applejack's mane tie): which lock each one sits on.
+		var carried := {}   # lock index -> [accessory dicts]
+		for name: Variant in (specs[s] as Dictionary).get("carry", []):
+			var acc := _accessory(rig, sk, str(name), str(specs[s].bone))
+			if acc.is_empty(): continue
+			for li in locks.size():
+				if _touches(locks[li], acc.box):
+					if not carried.has(li): carried[li] = []
+					(carried[li] as Array).append(acc)
+					break
+		if bool((specs[s] as Dictionary).get("strips", false)):
+			var part := _strip_rig(row, rig, sk, specs[s], locks, carried)
+			if not part.is_empty(): (row.parts as Array).append(part)
+			continue
+		for i in locks.size():
+			var spec: Dictionary = (specs[s] as Dictionary).duplicate()
+			if locks.size() > 1: spec.part = "%s_%d" % [spec.part, i + 1]
+			var part := _chain(row, rig, sk, spec, skin.get_bind_pose(binds[s]), locks[i])
+			if part.is_empty(): continue
+			(row.parts as Array).append(part)
+			for acc: Dictionary in carried.get(i, []): _carry(row, part, acc)
+
+
+## The piece's surfaces split into locks: its connected islands (vertices welded by position),
+## islands whose centres lie within LOCK_GAP of each other joined into one lock. Every triangle
+## lands in exactly one lock. Biggest lock first.
+static func _locks(surfaces: Array) -> Array:
+	var keys := {}
+	var parent := PackedInt32Array()
+	var pos: Array[Vector3] = []
+	var vid: Array = []   # per surface: PackedInt32Array vertex -> welded id (-1 unused)
+	for surf: Dictionary in surfaces:
+		var verts: PackedVector3Array = surf.arrays[Mesh.ARRAY_VERTEX]
+		var ids := PackedInt32Array(); ids.resize(verts.size()); ids.fill(-1)
+		for i in (surf.tris as PackedInt32Array):
+			if ids[i] >= 0: continue
+			var key := Vector3i((verts[i] * WELD).round())
+			if not keys.has(key):
+				keys[key] = pos.size(); pos.append(verts[i]); parent.append(parent.size())
+			ids[i] = keys[key]
+		vid.append(ids)
+	for si in surfaces.size():
+		var tris: PackedInt32Array = surfaces[si].tris
+		var ids: PackedInt32Array = vid[si]
+		for t in range(0, tris.size(), 3):
+			var a := _root(parent, ids[tris[t]])
+			var b := _root(parent, ids[tris[t + 1]])
+			var c := _root(parent, ids[tris[t + 2]])
+			parent[b] = a; parent[_root(parent, c)] = a
+	# Island centres.
+	var sums := {}; var counts := {}
+	for v in pos.size():
+		var r := _root(parent, v)
+		sums[r] = sums.get(r, Vector3.ZERO) + pos[v]; counts[r] = int(counts.get(r, 0)) + 1
+	var islands: Array = sums.keys()
+	var centre := {}
+	for r: int in islands: centre[r] = sums[r] / float(counts[r])
+	# Join islands whose centres are close (single link).
+	var group := {}
+	for r: int in islands: group[r] = r
+	for i in islands.size():
+		for j in range(i + 1, islands.size()):
+			if (centre[islands[i]] as Vector3).distance_to(centre[islands[j]]) > LOCK_GAP: continue
+			var gi: int = group[islands[i]]; var gj: int = group[islands[j]]
+			if gi == gj: continue
+			for r: int in islands: if group[r] == gj: group[r] = gi
+	var names: Array = []
+	for r: int in islands: if not names.has(group[r]): names.append(group[r])
+	var size := {}
+	for r: int in islands: size[group[r]] = int(size.get(group[r], 0)) + int(counts[r])
+	names.sort_custom(func(x: int, y: int) -> bool: return int(size[x]) > int(size[y]))
+	var out: Array = []
+	for g: int in names:
+		var lock: Array = []
+		for si in surfaces.size():
+			var tris: PackedInt32Array = surfaces[si].tris
+			var ids: PackedInt32Array = vid[si]
+			var mine := PackedInt32Array()
+			for t in range(0, tris.size(), 3):
+				if group[_root(parent, ids[tris[t]])] == g: mine.append_array([tris[t], tris[t + 1], tris[t + 2]])
+			if not mine.is_empty():
+				var part: Dictionary = (surfaces[si] as Dictionary).duplicate()
+				part.tris = mine
+				lock.append(part)
+		if not lock.is_empty(): out.append(lock)
+	return out
+
+
+## An accessory mesh as she stands now, in the space of `bone` (where a chain riding it lives):
+## {mi, surfaces: [{arrays, material}] with positions/normals moved there, box (grown 1.5 cm)}.
+func _accessory(rig: MeshInstance3D, sk: Skeleton3D, name: String, bone_name: String) -> Dictionary:
+	var mi := rig.get_parent().find_child(name, true, false) as MeshInstance3D
+	if mi == null or mi.mesh == null: return {}
+	var ride_inv := sk.get_bone_global_pose(sk.find_bone(bone_name)).affine_inverse()
+	var mats: Array[Transform3D] = []
+	if mi.skin != null:
+		for k in mi.skin.get_bind_count():
+			var bone := mi.skin.get_bind_bone(k)
+			if bone < 0: bone = sk.find_bone(str(mi.skin.get_bind_name(k)))
+			mats.append(ride_inv * (sk.get_bone_global_pose(bone) if bone >= 0 else Transform3D()) * mi.skin.get_bind_pose(k))
+	var plain := ride_inv * (sk.global_transform.affine_inverse() * mi.global_transform)
+	var surfaces: Array = []
+	var box := AABB(); var first := true
+	for si in mi.mesh.get_surface_count():
+		var a := mi.mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var b: PackedInt32Array = a[Mesh.ARRAY_BONES] if a[Mesh.ARRAY_BONES] != null else PackedInt32Array()
+		var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS] if a[Mesh.ARRAY_WEIGHTS] != null else PackedFloat32Array()
+		var per := b.size() / maxi(v.size(), 1)
+		var moved := PackedVector3Array(); moved.resize(v.size())
+		var nrm: Variant = a[Mesh.ARRAY_NORMAL]
+		var nout := PackedVector3Array()
+		if nrm is PackedVector3Array: nout.resize(v.size())
+		for i in v.size():
+			var m := plain
+			if per > 0 and not mats.is_empty():
+				m = Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+				var tot := 0.0
+				for k in per:
+					var ww := w[i * per + k]
+					if ww <= 0.0: continue
+					var mk := mats[b[i * per + k]]
+					m.basis.x += mk.basis.x * ww; m.basis.y += mk.basis.y * ww; m.basis.z += mk.basis.z * ww; m.origin += mk.origin * ww
+					tot += ww
+				if tot <= 0.0: m = plain
+				else: m.basis.x /= tot; m.basis.y /= tot; m.basis.z /= tot; m.origin /= tot
+			moved[i] = m * v[i]
+			if not nout.is_empty(): nout[i] = (m.basis * (nrm as PackedVector3Array)[i]).normalized()
+			if first: box = AABB(moved[i], Vector3.ZERO); first = false
+			else: box = box.expand(moved[i])
+		a[Mesh.ARRAY_VERTEX] = moved
+		if not nout.is_empty(): a[Mesh.ARRAY_NORMAL] = nout
+		a[Mesh.ARRAY_TANGENT] = null
+		a[Mesh.ARRAY_BONES] = null; a[Mesh.ARRAY_WEIGHTS] = null
+		surfaces.append({"arrays": a, "material": mi.get_active_material(si)})
+	if first: return {}
+	return {"mi": mi, "surfaces": surfaces, "box": box.grow(0.015)}
+
+
+## The accessory onto the part's chain: each vertex skinned to the chain by where it lies along the
+## chain's joints (nearest point on them), as the hair around it is. The game's copy is hidden
+## while the chains are on (row.carried).
+func _carry(row: Dictionary, part: Dictionary, acc: Dictionary) -> void:
+	var joints: Array[Vector3] = part.joints
+	var n := joints.size()
+	var mesh := ArrayMesh.new()
+	for surf: Dictionary in acc.surfaces:
+		var a: Array = (surf.arrays as Array).duplicate()
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var b := PackedInt32Array(); b.resize(v.size() * 4); b.fill(0)
+		var w := PackedFloat32Array(); w.resize(v.size() * 4); w.fill(0.0)
+		for i in v.size():
+			var best := INF; var along := 0.0
+			for k in n - 1:
+				var q := Geometry3D.get_closest_point_to_segment(v[i], joints[k], joints[k + 1])
+				var d := q.distance_to(v[i])
+				if d < best:
+					best = d
+					var seg := joints[k + 1].distance_to(joints[k])
+					along = (float(k) + (q.distance_to(joints[k]) / seg if seg > 0.0001 else 0.0)) / float(n - 1)
+			var x := clampf(along, 0.0, 1.0) * (n - 1) - 0.5
+			var s0 := clampi(floori(x), 0, n - 2)
+			var f := clampf(x - s0, 0.0, 1.0)
+			b[i * 4] = s0; b[i * 4 + 1] = s0 + 1
+			w[i * 4] = 1.0 - f; w[i * 4 + 1] = f
+		a[Mesh.ARRAY_BONES] = b; a[Mesh.ARRAY_WEIGHTS] = w
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, surf.material)
+	var orig: MeshInstance3D = acc.mi
+	var mi := MeshInstance3D.new()
+	mi.name = "Carried_" + String(orig.name)
+	_copy_instance(orig, mi)
+	(part.chain as Node).add_child(mi)
+	mi.mesh = mesh
+	mi.skin = (part.mesh as MeshInstance3D).skin
+	mi.skeleton = NodePath("..")
+	mi.set_meta(OWN, true)
+	if not row.has("carried"): row.carried = []
+	(row.carried as Array).append(orig)
+
+
+static func _touches(lock: Array, box: AABB) -> bool:
+	for surf: Dictionary in lock:
+		var local: PackedVector3Array = surf.local
+		for i in (surf.tris as PackedInt32Array):
+			if box.has_point(local[i]): return true
+	return false
+
+
+static func _root(parent: PackedInt32Array, x: int) -> int:
+	while parent[x] != x: x = parent[x]
+	return x
+
+
+func _flags(per: int) -> int:
+	return Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if per == 8 else 0
+
+
+func _copy_instance(from: MeshInstance3D, to: MeshInstance3D) -> void:
+	for property in ["layers", "cast_shadow", "gi_mode", "extra_cull_margin", "lod_bias", "transparency", "ignore_occlusion_culling"]:
+		to.set(property, from.get(property))
+
+
+## The whole mane on strips rooted along her neck (0.2.3): one skeleton (under her hair skeleton,
+## in its space) holding, per lock, a few strips by where along her neck crest its hair grows; each
+## strip a chain from its roots outward ("along" = distance from the strip's root), its root riding
+## the hair skeleton's mChest / mNeck / mHead blended by its place on the crest; the mesh skinned
+## across the two nearest strips and the two nearest joints, so nothing tears between strips.
+## mane_rig.gd moves it. Carried accessories (Applejack's tie) are skinned the same way.
+const STRIP_EVERY := 0.10   # m of crest per strip (1 to 4 per lock)
+func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dictionary, locks: Array, carried: Dictionary) -> Dictionary:
+	var n := int(spec.chain)
+	var head_pose := sk.get_bone_global_pose(sk.find_bone(str(spec.bone)))
+	var ids: Array[int] = []
+	var spine: Array[Vector3] = []
+	for nm: String in ["mChest", "mNeck", "mHead"]:
+		var bone := sk.find_bone(nm)
+		if bone < 0: return {}
+		ids.append(bone); spine.append(sk.get_bone_global_pose(bone).origin)
+	spine.append(sk.get_bone_global_pose(ids[2]) * Vector3(0, 0.25, 0))   # the top of her head (forelock)
+	var seg_len: Array[float] = []; var total := 0.0
+	for i in 3: seg_len.append(spine[i].distance_to(spine[i + 1])); total += seg_len[i]
+	total = maxf(total, 0.001)
+	var mskel := Skeleton3D.new()
+	mskel.name = "LMTMane_" + str(spec.part)
+	mskel.set_meta(OWN, true)
+	sk.add_child(mskel)
+	mskel.modifier_callback_mode_process = sk.modifier_callback_mode_process
+	var skin := Skin.new()
+	var strip_list: Array = []
+	var mesh := ArrayMesh.new()
+	var tris_total := 0
+	for li in locks.size():
+		var lock: Array = locks[li]
+		# Its surfaces (and any accessory it carries) in hair-skeleton space.
+		var surfs: Array = []
+		for surf: Dictionary in lock:
+			var local: PackedVector3Array = surf.local
+			var pos := PackedVector3Array(); pos.resize(local.size())
+			for i in local.size(): pos[i] = head_pose * local[i]
+			var used := {}
+			for i in (surf.tris as PackedInt32Array): used[i] = true
+			surfs.append({"arrays": surf.arrays, "tris": surf.tris, "material": surf.material, "pos": pos, "used": used.keys(), "lnorm": surf.lnorm, "ltan": surf.ltan, "acc": false})
+		for acc: Dictionary in carried.get(li, []):
+			for asurf: Dictionary in acc.surfaces:
+				var a: Array = asurf.arrays
+				var av: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var pos := PackedVector3Array(); pos.resize(av.size())
+				for i in av.size(): pos[i] = head_pose * av[i]
+				var ind: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+				if ind.is_empty():
+					ind.resize(av.size())
+					for i in av.size(): ind[i] = i
+				var used := {}
+				for i in ind: used[i] = true
+				surfs.append({"arrays": a, "tris": ind, "material": asurf.material, "pos": pos, "used": used.keys(), "acc": true})
+			if not row.has("carried"): row.carried = []
+			(row.carried as Array).append(acc.mi)
+		# Where along the crest (0 chest .. 1 top of head) each vertex grows, and its distance from it.
+		var tmin := INF; var tmax := -INF
+		var info := []
+		for sf: Dictionary in surfs:
+			var m := {}
+			for i: int in sf.used:
+				var c := _crest((sf.pos as PackedVector3Array)[i], spine, seg_len, total)
+				m[i] = c
+				if not bool(sf.acc): tmin = minf(tmin, c.x); tmax = maxf(tmax, c.x)
+			info.append(m)
+		if not is_finite(tmin): continue
+		var k_strips := clampi(roundi((tmax - tmin) * total / STRIP_EVERY), 1, 4)
+		var span := maxf(tmax - tmin, 0.0001)
+		# Each strip's vertices (nearest strip), its root (the tenth nearest the crest line) and joints.
+		var members := []
+		for k in k_strips: members.append([])
+		for si in surfs.size():
+			if bool(surfs[si].acc): continue
+			for i: int in surfs[si].used:
+				var pl := _strip_place((info[si][i] as Vector3).x, tmin, span, k_strips)
+				var nearest := int(pl.x) + (1 if pl.y > 0.5 else 0)
+				(members[mini(nearest, k_strips - 1)] as Array).append([si, i])
+		var strips_here := []
+		for k in k_strips:
+			var mem: Array = members[k]
+			if mem.size() < 3:
+				strips_here.append(null); continue
+			mem.sort_custom(func(x, y): return (info[x[0]][x[1]] as Vector3).y < (info[y[0]][y[1]] as Vector3).y)
+			var root := Vector3.ZERO; var rn := maxi(1, mem.size() / 10)
+			for j in rn: root += (surfs[mem[j][0]].pos as PackedVector3Array)[mem[j][1]]
+			root /= float(rn)
+			var pts: Array[Vector3] = []; var far := 0.0
+			for e: Array in mem:
+				var p: Vector3 = (surfs[e[0]].pos as PackedVector3Array)[e[1]]
+				pts.append(p); far = maxf(far, p.distance_to(root))
+			far = maxf(far, 0.01)
+			var along := PackedFloat32Array(); along.resize(pts.size())
+			for j in pts.size(): along[j] = pts[j].distance_to(root) / far
+			var joints := _joints(pts, along, n)
+			joints[0] = root
+			for j in range(1, n):
+				if joints[j].distance_to(joints[j - 1]) < 0.002:
+					var back := joints[j - 1] - (joints[j - 2] if j >= 2 else root + Vector3.UP * 0.01)
+					joints[j] = joints[j - 1] + back.normalized() * 0.002
+			var bones := PackedInt32Array()
+			for j in n:
+				var bone := mskel.add_bone("%s_%d_%d_%d" % [spec.part, li, k, j])
+				if j > 0: mskel.set_bone_parent(bone, bone - 1)
+				mskel.set_bone_rest(bone, Transform3D(Basis.IDENTITY, joints[j] - (joints[j - 1] if j > 0 else Vector3.ZERO)))
+				var bi := skin.get_bind_count()
+				skin.set_bind_count(bi + 1)
+				skin.set_bind_name(bi, mskel.get_bone_name(bone))
+				skin.set_bind_pose(bi, Transform3D(Basis.IDENTITY, joints[j]).affine_inverse())
+				bones.append(bone)
+			var cr := _crest(root, spine, seg_len, total)
+			var bl := _crest_bones(cr.x, ids, seg_len, total)
+			var t0 := sk.get_bone_global_pose(int(bl[0])); var t1 := sk.get_bone_global_pose(int(bl[1]))
+			var blend := t0.interpolate_with(t1, float(bl[2])) if int(bl[0]) != int(bl[1]) else t0
+			var offsets: Array[Vector3] = []; var dirs: Array[Vector3] = []
+			for j in n: offsets.append(joints[j] - (joints[j - 1] if j > 0 else joints[0]))
+			for j in n:
+				var dvec := (joints[j + 1] - joints[j]) if j < n - 1 else (joints[j] - joints[j - 1])
+				dirs.append(dvec.normalized() if dvec.length() > 0.0001 else Vector3.DOWN)
+			var strip := {"bones": bones, "b0": int(bl[0]), "b1": int(bl[1]), "f": float(bl[2]), "rest_root": Transform3D(Basis.IDENTITY, root),
+				"build_inv": blend.affine_inverse(), "offsets": offsets, "dirs": dirs, "root": root, "far": far, "joints": joints}
+			strips_here.append(strip)
+			strip_list.append(strip)
+		# A strip with (almost) no hair of its own borrows its neighbour's chain.
+		for k in k_strips:
+			if strips_here[k] != null: continue
+			for dk in range(1, k_strips):
+				if k - dk >= 0 and strips_here[k - dk] != null: strips_here[k] = strips_here[k - dk]; break
+				if k + dk < k_strips and strips_here[k + dk] != null: strips_here[k] = strips_here[k + dk]; break
+		if strips_here.all(func(x): return x == null): continue
+		# Skin every vertex across its two nearest strips and, in each, its two nearest joints.
+		for si in surfs.size():
+			var sf: Dictionary = surfs[si]
+			var a: Array = (sf.arrays as Array).duplicate()
+			var count := (sf.pos as PackedVector3Array).size()
+			var b := PackedInt32Array(); b.resize(count * 4); b.fill(0)
+			var w := PackedFloat32Array(); w.resize(count * 4); w.fill(0.0)
+			var first: PackedInt32Array = (strips_here.filter(func(x): return x != null)[0]).bones
+			for i in count: w[i * 4] = 1.0; b[i * 4] = first[0]
+			for i: int in sf.used:
+				var c: Vector3 = info[si][i]
+				var pl := _strip_place(c.x, tmin, span, k_strips)
+				var picks := [[int(pl.x), 1.0 - pl.y], [mini(int(pl.x) + 1, k_strips - 1), pl.y]]
+				var slot := 0
+				w[i * 4] = 0.0
+				for pk: Array in picks:
+					var st: Variant = strips_here[pk[0]]
+					if st == null or float(pk[1]) <= 0.0: continue
+					var al := clampf((sf.pos as PackedVector3Array)[i].distance_to(st.root) / float(st.far), 0.0, 1.0)
+					var x := al * (n - 1) - 0.5
+					var j0 := clampi(floori(x), 0, n - 2)
+					var fj := clampf(x - j0, 0.0, 1.0)
+					var sb: PackedInt32Array = st.bones
+					b[i * 4 + slot] = sb[j0]; w[i * 4 + slot] = float(pk[1]) * (1.0 - fj)
+					b[i * 4 + slot + 1] = sb[j0 + 1]; w[i * 4 + slot + 1] = float(pk[1]) * fj
+					slot += 2
+				var tw := w[i * 4] + w[i * 4 + 1] + w[i * 4 + 2] + w[i * 4 + 3]
+				if tw > 0.0:
+					for q in 4: w[i * 4 + q] /= tw
+				else:
+					w[i * 4] = 1.0; b[i * 4] = first[0]
+			a[Mesh.ARRAY_VERTEX] = sf.pos
+			if not bool(sf.acc):
+				var ln: PackedVector3Array = sf.lnorm
+				if not ln.is_empty():
+					var nrm := PackedVector3Array(); nrm.resize(count)
+					for i in count: nrm[i] = (head_pose.basis * ln[i]).normalized()
+					a[Mesh.ARRAY_NORMAL] = nrm
+				var lt: PackedFloat32Array = sf.ltan
+				if not lt.is_empty():
+					var tt := lt.duplicate()
+					for i in count:
+						var tv := (head_pose.basis * Vector3(tt[i * 4], tt[i * 4 + 1], tt[i * 4 + 2])).normalized()
+						tt[i * 4] = tv.x; tt[i * 4 + 1] = tv.y; tt[i * 4 + 2] = tv.z
+					a[Mesh.ARRAY_TANGENT] = tt
+			else:
+				var an: Variant = a[Mesh.ARRAY_NORMAL]
+				if an is PackedVector3Array:
+					var nn := (an as PackedVector3Array).duplicate()
+					for i in nn.size(): nn[i] = (head_pose.basis * nn[i]).normalized()
+					a[Mesh.ARRAY_NORMAL] = nn
+			a[Mesh.ARRAY_BONES] = b; a[Mesh.ARRAY_WEIGHTS] = w
+			a[Mesh.ARRAY_INDEX] = sf.tris
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, sf.material)
+			if not bool(sf.acc): tris_total += (sf.tris as PackedInt32Array).size() / 3
+	if strip_list.is_empty():
+		mskel.queue_free(); return {}
+	mskel.reset_bone_poses()
+	var mi := MeshInstance3D.new()
+	mi.name = "Hair"
+	_copy_instance(rig, mi)
+	mskel.add_child(mi)
+	mi.mesh = mesh
+	mi.skin = skin
+	mi.skeleton = NodePath("..")
+	mi.set_meta(OWN, true)
+	var mover: SkeletonModifier3D = MANE_RIG.new()
+	mover.name = "ManeRig"
+	mskel.add_child(mover)
+	mover.call("setup", sk, strip_list)
+	mskel.visible = false
+	return {"part": str(spec.part), "spec": spec.duplicate(), "attach": mskel, "chain": mskel, "spring": mover, "rig": mover, "mesh": mi, "shape": null, "tris": tris_total, "joints": [], "strips": strip_list.size()}
+
+
+## Where along her neck crest a point grows: Vector3(t 0 chest .. 1 top of head, distance, 0).
+static func _crest(p: Vector3, spine: Array[Vector3], seg_len: Array[float], total: float) -> Vector3:
+	var best := INF; var t := 0.0; var acc := 0.0
+	for i in 3:
+		var q := Geometry3D.get_closest_point_to_segment(p, spine[i], spine[i + 1])
+		var d := q.distance_to(p)
+		if d < best:
+			best = d
+			t = (acc + q.distance_to(spine[i])) / total
+		acc += seg_len[i]
+	return Vector3(t, best, 0.0)
+
+
+## The hair bones to blend for a place on the crest: [bone a, bone b, share of b].
+static func _crest_bones(t: float, ids: Array[int], seg_len: Array[float], total: float) -> Array:
+	var x := t * total
+	if x <= seg_len[0]: return [ids[0], ids[1], x / maxf(seg_len[0], 0.0001)]
+	x -= seg_len[0]
+	if x <= seg_len[1]: return [ids[1], ids[2], x / maxf(seg_len[1], 0.0001)]
+	return [ids[2], ids[2], 0.0]
+
+
+## A crest place among k strips: Vector2(first strip, share of the next).
+static func _strip_place(t: float, tmin: float, span: float, k: int) -> Vector2:
+	if k == 1: return Vector2(0, 0)
+	var x := clampf((t - tmin) / span, 0.0, 1.0) * k - 0.5
+	var s0 := clampi(floori(x), 0, k - 2)
+	return Vector2(s0, clampf(x - s0, 0.0, 1.0))
+
+## One piece on its chain: joints down its middle, the piece re-skinned to them, a spring.
+func _chain(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dictionary, bind: Transform3D, surfaces: Array) -> Dictionary:
+	var n := int(spec.chain)
+	# The piece's vertices (used ones), in the bone's space (its bind pose), and how far along each lies.
+	var used := {}
+	var points: Array[Vector3] = []
+	var raw: Array[Vector3] = []   # mesh space, for "down"
+	for surf: Dictionary in surfaces:
+		var verts: PackedVector3Array = surf.arrays[Mesh.ARRAY_VERTEX]
+		for i in (surf.tris as PackedInt32Array):
+			var key := Vector2i(surfaces.find(surf), i)
+			if used.has(key): continue
+			used[key] = points.size()
+			points.append((surf.local as PackedVector3Array)[i])
+			raw.append(verts[i])
+	if points.size() < 3: return {}
+	var along := _alongs(points, raw, str(spec.axis))
+	if str(spec.axis) == "down":
+		var top := -INF; var bottom := INF
+		for q: Vector3 in raw: top = maxf(top, q.y); bottom = minf(bottom, q.y)
+		if top - bottom < SHORT_LOCK: spec.stiffness = float(spec.stiffness) * SHORT_STIFF
+	var joints := _joints(points, along, n)
+	var tris_total := 0
+	var pmesh := ArrayMesh.new()
+	for surf: Dictionary in surfaces:
+		var arrays: Array = (surf.arrays as Array).duplicate()
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		# (Vertices outside the piece keep zeros: no triangle of this mesh uses them.)
+		arrays[Mesh.ARRAY_VERTEX] = surf.local
+		if not (surf.lnorm as PackedVector3Array).is_empty(): arrays[Mesh.ARRAY_NORMAL] = surf.lnorm
+		if not (surf.ltan as PackedFloat32Array).is_empty(): arrays[Mesh.ARRAY_TANGENT] = surf.ltan
+		# Skinned to the chain by how far along it lies: each stretch to the joint above it,
+		# blended into the next across each joint. Vertices not in the piece: joint 0.
+		var b := PackedInt32Array(); b.resize(verts.size() * 4); b.fill(0)
+		var w := PackedFloat32Array(); w.resize(verts.size() * 4); w.fill(0.0)
+		for i in verts.size(): w[i * 4] = 1.0
+		var si := surfaces.find(surf)
+		for i in (surf.tris as PackedInt32Array):
+			var at: int = used[Vector2i(si, i)]
+			var v := clampf(along[at], 0.0, 1.0) * (n - 1) - 0.5
+			var s := clampi(floori(v), 0, n - 2)
+			var f := clampf(v - s, 0.0, 1.0)
+			b[i * 4] = s; b[i * 4 + 1] = s + 1
+			w[i * 4] = 1.0 - f; w[i * 4 + 1] = f
+			w[i * 4 + 2] = 0.0; w[i * 4 + 3] = 0.0
+		arrays[Mesh.ARRAY_BONES] = b
+		arrays[Mesh.ARRAY_WEIGHTS] = w
+		arrays[Mesh.ARRAY_INDEX] = surf.tris
+		pmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		pmesh.surface_set_material(pmesh.get_surface_count() - 1, surf.material)
+		tris_total += (surf.tris as PackedInt32Array).size() / 3
+	# Its skeleton rides the bone.
+	# Its skeleton rides the bone: the hair skeleton's, or (manes) the same-named bone of her real
+	# head skeleton, with the fixed offset between the two taken now (the game copies the head's
+	# bones onto the hair skeleton with that offset every tick).
+	var ride_sk := sk
+	var offset := Transform3D.IDENTITY
+	if str(spec.get("ride", "")) == "head":
+		var head: Variant = (row.pony as Node).get("head")
+		var hs: Variant = (head as Object).get("skeleton") if head is Object else null
+		if hs is Skeleton3D and (hs as Skeleton3D).find_bone(str(spec.bone)) >= 0:
+			var hsk := hs as Skeleton3D
+			var hair_bone := hsk.global_transform * hsk.get_bone_global_pose(hsk.find_bone(str(spec.bone)))
+			var mine := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(str(spec.bone)))
+			offset = hair_bone.affine_inverse() * mine
+			ride_sk = hsk
+	var attach := BoneAttachment3D.new()
+	attach.name = "LMTChain_" + str(spec.part)
+	attach.bone_name = str(spec.bone)
+	attach.set_meta(OWN, true)
+	ride_sk.add_child(attach)
+	var holder := Node3D.new()
+	holder.name = "Offset"
+	attach.add_child(holder)
+	holder.transform = offset
+	var chain := Skeleton3D.new()
+	chain.name = "Chain"
+	# (Left on the default, idle, as Anon's are: the springs step every drawn frame, smooth at any
+	# frame rate, rather than in the game's physics ticks.)
+	holder.add_child(chain)
+	for k in n:
+		var bone := chain.add_bone("%s_%d" % [spec.part, k])
+		if k > 0: chain.set_bone_parent(bone, bone - 1)
+		var parent_at := joints[k - 1] if k > 0 else Vector3.ZERO
+		chain.set_bone_rest(bone, Transform3D(Basis.IDENTITY, joints[k] - parent_at))
+	chain.reset_bone_poses()
+	var skin := Skin.new()
+	skin.set_bind_count(n)
+	for k in n:
+		skin.set_bind_name(k, "%s_%d" % [spec.part, k])
+		skin.set_bind_pose(k, Transform3D(Basis.IDENTITY, joints[k]).affine_inverse())
+	var mi := MeshInstance3D.new()
+	mi.name = "Hair"
+	_copy_instance(rig, mi)
+	chain.add_child(mi)
+	mi.mesh = pmesh
+	mi.skin = skin
+	mi.skeleton = NodePath("..")
+	mi.set_meta(OWN, true)
+	var shape: Node = null
+	if bool(spec.get("tip", false)):
+		shape = TipShape.new()
+		shape.name = "TipShape"
+		shape.set("straight", _straighteners(joints))
+		chain.add_child(shape)
+	var spring := SpringBoneSimulator3D.new()
+	spring.name = "Spring"
+	chain.add_child(spring)
+	spring.set_setting_count(1)
+	spring.set_root_bone_name(0, "%s_1" % spec.part)
+	spring.set_end_bone_name(0, "%s_%d" % [spec.part, n - 1])
+	spring.set_drag(0, float(spec.drag))
+	spring.set_radius(0, JOINT_RADIUS)
+	spring.set_enable_all_child_collisions(0, false)
+	var limit := SwingLimit.new()
+	limit.name = "SwingLimit"
+	chain.add_child(limit)
+	attach.visible = false
+	return {"part": str(spec.part), "spec": spec, "attach": attach, "chain": chain, "spring": spring, "mesh": mi, "shape": shape, "tris": tris_total, "joints": joints}
+
+
+## 0 at the root, 1 at the tip: "down" by height in the mesh (top of the piece to its bottom);
+## "out" by distance from the bone it rides.
+static func _alongs(points: Array[Vector3], raw: Array[Vector3], axis: String) -> PackedFloat32Array:
+	var along := PackedFloat32Array(); along.resize(points.size())
+	if axis == "down":
+		var top := -INF; var bottom := INF
+		for p: Vector3 in raw: top = maxf(top, p.y); bottom = minf(bottom, p.y)
+		for i in raw.size(): along[i] = (top - raw[i].y) / maxf(0.001, top - bottom)
+		return along
+	var near := INF; var far := -INF
+	for p: Vector3 in points: near = minf(near, p.length()); far = maxf(far, p.length())
+	for i in points.size(): along[i] = (points[i].length() - near) / maxf(0.001, far - near)
+	return along
+
+
+## n joints down the middle of the piece: the centre of the vertices in each slice along it.
+static func _joints(points: Array[Vector3], along: PackedFloat32Array, n: int) -> Array[Vector3]:
+	var sums: Array[Vector3] = []; var counts: Array[int] = []
+	for k in n: sums.append(Vector3.ZERO); counts.append(0)
+	for i in points.size():
+		var k := clampi(int(round(clampf(along[i], 0.0, 1.0) * (n - 1))), 0, n - 1)
+		sums[k] += points[i]; counts[k] += 1
+	var joints: Array[Vector3] = []
+	var known: Array[int] = []
+	for k in n:
+		joints.append(sums[k] / float(counts[k]) if counts[k] > 0 else Vector3.INF)
+		if counts[k] > 0: known.append(k)
+	if known.is_empty(): return joints
+	# Empty slices (a short lock): between their neighbours, or held past the ends.
+	for k in n:
+		if joints[k].is_finite(): continue
+		var lo := -1; var hi := -1
+		for q: int in known:
+			if q < k: lo = q
+			elif hi < 0: hi = q
+		if lo >= 0 and hi >= 0: joints[k] = joints[lo].lerp(joints[hi], float(k - lo) / float(hi - lo))
+		else: joints[k] = joints[lo if lo >= 0 else hi]
+	# No zero-length stretch (the spring needs a direction): at least 2 mm apart, carried on downward.
+	for k in range(1, n):
+		var d := joints[k] - joints[k - 1]
+		if d.length() < 0.002:
+			var dir := (joints[k - 1] - joints[k - 2]).normalized() if k >= 2 and (joints[k - 1] - joints[k - 2]).length() > 0.0001 else Vector3.DOWN
+			joints[k] = joints[k - 1] + dir * 0.002
+	return joints
+
+
+## Per joint: the turn that lines its segment up with the one above it (the piece evened out).
+static func _straighteners(joints: Array[Vector3]) -> Array:
+	var out: Array = [Quaternion.IDENTITY]
+	for k in range(1, joints.size()):
+		if k + 1 >= joints.size(): out.append(Quaternion.IDENTITY); continue
+		var a := (joints[k + 1] - joints[k]).normalized()
+		var b := (joints[k] - joints[k - 1]).normalized()
+		out.append(Quaternion(a, b) if a.is_normalized() and b.is_normalized() and a.dot(b) > -0.999 else Quaternion.IDENTITY)
+	return out
+
+
+# ---------------------------------------------------------------- collisions
+
+## Each spring's own collision shapes, as its children (a spring only takes shapes in its own
+## skeleton's tree): skull and neck for the manes, the floor for the tail. _follow puts them on her
+## every frame.
+func _make_colliders(row: Dictionary) -> void:
+	for p: Dictionary in row.parts:
+		var spring: SpringBoneSimulator3D = p.spring
+		var shapes := {}
+		if str(p.part).begins_with("tail"):
+			var floor := SpringBoneCollisionPlane3D.new(); floor.name = "Floor"; spring.add_child(floor); floor.top_level = true
+			shapes.floor = floor
+		else:
+			var skull := SpringBoneCollisionSphere3D.new(); skull.name = "Skull"; spring.add_child(skull); skull.top_level = true
+			var neck := SpringBoneCollisionCapsule3D.new(); neck.name = "Neck"; spring.add_child(neck); neck.top_level = true
+			shapes.skull = skull; shapes.neck = neck
+		p.shapes = shapes
+		p.fit = false
+		p.off = []
+		# Which shapes it uses is decided once she's in place (_fit): none until then.
+		spring.set_enable_all_child_collisions(0, false)
+		spring.clear_collisions(0)
+
+
+## Once per activation, with the shapes on her: a shape that any of the lock's joints already sits
+## in at rest would shove the lock out of the shape she was modelled in, so that lock leaves it out
+## (listed in `mane info`). The floor always counts.
+func _fit(p: Dictionary, size: float) -> void:
+	var spring: SpringBoneSimulator3D = p.spring
+	var chain: Skeleton3D = p.chain
+	var shapes: Dictionary = p.shapes
+	var joint_r := JOINT_RADIUS * size
+	var use: Array = []
+	var off: Array = []
+	for key: String in shapes:
+		var c: Node3D = shapes[key]
+		var inside := false
+		for k in range(1, chain.get_bone_count()):
+			var at := chain.global_transform * chain.get_bone_global_rest(k).origin
+			if c is SpringBoneCollisionSphere3D:
+				inside = inside or at.distance_to(c.global_position) < (c as SpringBoneCollisionSphere3D).radius + joint_r
+			elif c is SpringBoneCollisionCapsule3D:
+				var cap := c as SpringBoneCollisionCapsule3D
+				var half := maxf(0.0, cap.height * 0.5 - cap.radius)
+				var axis := c.global_basis.y.normalized() * half
+				var near := Geometry3D.get_closest_point_to_segment(at, c.global_position - axis, c.global_position + axis)
+				inside = inside or at.distance_to(near) < cap.radius + joint_r
+		if inside: off.append(key)
+		else: use.append(c)
+	spring.clear_collisions(0)
+	spring.set_collision_count(0, use.size())
+	for i in use.size(): spring.set_collision_path(0, i, spring.get_path_to(use[i]))
+	p.off = off
+	p.fit = true
+
+
+## Every frame while active: the skull and neck shapes onto her head and neck; teleports and size
+## changes restart the springs; the tail tip's straightening eased toward its target.
+func _follow(row: Dictionary, delta: float) -> void:
+	var pony: Node3D = row.pony
+	var at := pony.global_position
+	var last: Vector3 = row.last
+	var size := _size(pony)
+	if (last.is_finite() and at.distance_to(last) > TELEPORT) or absf(size - float(row.size)) > RESIZED * float(row.size):
+		row.size = size
+		for p: Dictionary in row.parts:
+			_spring_to_size(p, size)
+			p.spring.call("reset")
+	row.last = at
+	var skull_at := Vector3.INF
+	var skull_r := 0.085
+	var boop: Variant = pony.get("boop_node")
+	if boop != null and is_instance_valid(boop) and boop.has_method("skull_world"):
+		var c: Vector3 = boop.call("skull_world")
+		if c.is_finite():
+			skull_at = c
+			var r := float(boop.get("SKULL_RADIUS")) if boop.get("SKULL_RADIUS") != null else 0.085
+			var head_sk: Variant = boop.get("head_skeleton")
+			var s := (head_sk as Node3D).global_basis.get_scale().x if head_sk is Node3D else 1.0
+			skull_r = r * s * SKULL_SHRINK
+	var neck_xf := Transform3D()
+	var neck_len := 0.0
+	var sk: Variant = pony.get("hair_skeleton")
+	if sk is Skeleton3D:
+		var hs := sk as Skeleton3D
+		var nb := hs.find_bone("mNeck"); var hb := hs.find_bone("mHead")
+		if nb >= 0 and hb >= 0:
+			var a := hs.global_transform * hs.get_bone_global_pose(nb).origin
+			var b := hs.global_transform * hs.get_bone_global_pose(hb).origin
+			var d := b - a
+			if d.length() > 0.001:
+				neck_xf = Transform3D(Basis(Quaternion(Vector3.UP, d.normalized())), (a + b) * 0.5)
+				neck_len = d.length()
+	for p: Dictionary in row.parts:
+		var shapes: Dictionary = p.get("shapes", {})
+		if shapes.has("skull") and skull_at.is_finite():
+			(shapes.skull as Node3D).global_position = skull_at
+			(shapes.skull as SpringBoneCollisionSphere3D).radius = skull_r
+		if shapes.has("neck") and neck_len > 0.0:
+			var cap := shapes.neck as SpringBoneCollisionCapsule3D
+			cap.global_transform = neck_xf
+			cap.radius = NECK_RADIUS * size
+			cap.height = neck_len + cap.radius * 2.0
+		if shapes.has("floor") and row.has("floor_xf"):
+			(shapes.floor as Node3D).global_transform = row.floor_xf
+		if not bool(p.get("fit", true)) and not shapes.is_empty(): _fit(p, size)
+	for p: Dictionary in row.parts:
+		var shape: Variant = p.get("shape")
+		if shape != null and is_instance_valid(shape): shape.set("target", float(row.tip))
+
+
+## The floor under her tail (every CHECK): a plane at the ground straight below her rump.
+func _floor(row: Dictionary) -> void:
+	var pony: Node3D = row.pony
+	if not pony.is_inside_tree(): return
+	var space := pony.get_world_3d().direct_space_state
+	var from := pony.global_position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+	# All her own colliders left out (body, hitboxes, boop shapes): the ray used to stop on her
+	# chest and put the tail's floor there.
+	if not row.has("own"):
+		var own: Array[RID] = []
+		if pony is CollisionObject3D: own.append((pony as CollisionObject3D).get_rid())
+		for n: Node in pony.find_children("*", "CollisionObject3D", true, false):
+			own.append((n as CollisionObject3D).get_rid())
+		row.own = own
+	query.exclude = row.own
+	var hit := space.intersect_ray(query)
+	if hit.is_empty(): return
+	var nrm := (hit.normal as Vector3).normalized()
+	row.floor_xf = Transform3D(Basis(Quaternion(Vector3.UP, nrm)), hit.position)
+
+
+func _spring_to_size(p: Dictionary, size: float) -> void:
+	if p.has("rig"):
+		(p.rig as Object).call("tune", float(p.spec.stiffness), float(p.spec.drag), float(p.spec.gravity), size)
+		return
+	var spring: SpringBoneSimulator3D = p.spring
+	spring.set_stiffness(0, float(p.spec.stiffness) * size)
+	spring.set_gravity(0, float(p.spec.gravity) * size)
+	spring.set_drag(0, float(p.spec.drag))
+
+
+static func _size(pony: Node) -> float:
+	var s: Variant = pony.get("body_scale")
+	return maxf(float(s), 0.01) if s != null else 1.0
+
+
+# ---------------------------------------------------------------- showing
+
+func _activate(row: Dictionary) -> void:
+	row.active = true
+	for rig: Variant in row.remainders:
+		var mi: MeshInstance3D = row.remainders[rig]
+		if is_instance_valid(mi): mi.visible = true
+	for p: Dictionary in row.parts:
+		(p.attach as Node3D).visible = true
+		(p.spring as SkeletonModifier3D).active = true
+		p.spring.call("reset")
+		if p.has("shapes"): p.fit = false
+	_hide_game_hair(row)
+	_debug_marks(row)
+
+
+func _deactivate(row: Dictionary) -> void:
+	var was := bool(row.active)
+	row.active = false
+	for rig: Variant in row.remainders:
+		var mi: MeshInstance3D = row.remainders[rig]
+		if is_instance_valid(mi): mi.visible = false
+	for p: Dictionary in row.parts:
+		if is_instance_valid(p.attach): (p.attach as Node3D).visible = false
+		if is_instance_valid(p.spring): (p.spring as SkeletonModifier3D).active = false
+	if was: _show_game_hair(row)
+
+
+## While active: her merged hair (and the rig mane/tail, when no merged mesh is in use) hidden.
+func _hide_game_hair(row: Dictionary) -> void:
+	var pony: Node3D = row.pony
+	var sk: Variant = pony.get("hair_skeleton")
+	if sk is Skeleton3D:
+		for child: Node in (sk as Skeleton3D).get_children():
+			if child is MeshInstance3D and child.has_meta(&"near_mesh") and (child as MeshInstance3D).visible:
+				child.set_meta(&"lmt_hid", true)
+				(child as MeshInstance3D).visible = false
+	var hide: Array = (row.rigs as Array) + (row.get("carried", []) as Array)
+	if sk is Skeleton3D:
+		for mi: Node in (sk as Skeleton3D).find_children("*LOD1", "MeshInstance3D", true, false):
+			if _replaced(row, String(mi.name)) and not mi in hide: hide.append(mi)
+	for rig: Variant in hide:
+		if is_instance_valid(rig) and (rig as MeshInstance3D).visible:
+			(rig as MeshInstance3D).set_meta(&"lmt_hid", true)
+			(rig as MeshInstance3D).visible = false
+	# The merged mesh also stood in for her other hair meshes (a tail without a chain, Applejack's hat
+	# and ties): those the game hid for it (meta near_hidden = was shown) show while it's hidden.
+	if sk is Skeleton3D:
+		for mi: Node in (sk as Skeleton3D).find_children("*", "MeshInstance3D", true, false):
+			if mi.has_meta(OWN) or mi.has_meta(&"near_mesh") or mi in hide or (mi as MeshInstance3D).visible: continue
+			# Never a mesh a chain stands in for, near or far version: if the game made its merged hair
+			# while she was far, it remembers her low-detail mane (…LOD1) as the one showing (user saw
+			# a blocky mane under the moving one, 2026-12-08).
+			if _replaced(row, String(mi.name)): continue
+			# Chains only run up close, so her full-detail hair (never the far …LOD1 copies), whatever
+			# the game remembered when it merged; accessories as the game had them.
+			var nm := String(mi.name)
+			if nm.ends_with("LOD1"): continue
+			var full_hair := nm.contains("DevkitMane") or nm.contains("DevkitTail")
+			if not full_hair and not bool(mi.get_meta(&"near_hidden", false)): continue
+			mi.set_meta(&"lmt_shown", true)
+			(mi as MeshInstance3D).visible = true
+
+
+## True when `name` is one of the rig meshes a chain replaces, or its far (LOD1) copy.
+func _replaced(row: Dictionary, name: String) -> bool:
+	var base := name.trim_suffix("LOD1")
+	for rig: Variant in row.rigs:
+		if is_instance_valid(rig) and String((rig as Node).name) == base: return true
+	return false
+
+
+## Back to the game's own hair: whatever this mod hid shows again (the game's LOD pass decides from there).
+func _show_game_hair(row: Dictionary) -> void:
+	var pony: Node3D = row.pony
+	var sk: Variant = pony.get("hair_skeleton") if is_instance_valid(pony) else null
+	var nodes: Array = []
+	if sk is Skeleton3D: nodes.append_array((sk as Skeleton3D).find_children("*", "MeshInstance3D", true, false))
+	nodes.append_array(row.rigs)
+	nodes.append_array(row.get("carried", []))
+	for n: Variant in nodes:
+		if not is_instance_valid(n) or not n is MeshInstance3D: continue
+		if (n as Node).has_meta(&"lmt_hid"):
+			(n as Node).remove_meta(&"lmt_hid")
+			(n as MeshInstance3D).visible = true
+		if (n as Node).has_meta(&"lmt_shown"):
+			(n as Node).remove_meta(&"lmt_shown")
+			(n as MeshInstance3D).visible = false
+
+
+func _drop(row: Dictionary) -> void:
+	_deactivate(row)
+	_show_game_hair(row)
+	for rig: Variant in row.remainders:
+		var mi: Variant = row.remainders[rig]
+		if is_instance_valid(mi): (mi as Node).queue_free()
+	for p: Dictionary in row.parts:
+		if is_instance_valid(p.attach): (p.attach as Node).queue_free()
+	row.parts = []; row.remainders = {}; row.built = false
+
+
+# ---------------------------------------------------------------- debug marks
+
+func set_show(value: bool) -> void:
+	show_debug = value
+	for pony: Variant in _rows.keys(): _debug_marks(_rows[pony])
+
+
+## `mane show`: a small ball at each chain joint and see-through shapes for the colliders.
+func _debug_marks(row: Dictionary) -> void:
+	for p: Dictionary in row.parts:
+		var chain: Variant = p.get("chain")
+		if not chain is Skeleton3D: continue
+		for child: Node in (chain as Node).get_children():
+			if child.name.begins_with("Mark"): child.queue_free()
+		if not show_debug: continue
+		for k in (chain as Skeleton3D).get_bone_count():
+			var mark := BoneAttachment3D.new(); mark.name = "Mark%d" % k; mark.bone_name = (chain as Skeleton3D).get_bone_name(k)
+			(chain as Node).add_child(mark)
+			var ball := MeshInstance3D.new(); var sphere := SphereMesh.new(); sphere.radius = JOINT_RADIUS; sphere.height = JOINT_RADIUS * 2.0
+			ball.mesh = sphere
+			var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.albedo_color = Color(1, 0.2, 0.6); mat.no_depth_test = true
+			ball.material_override = mat
+			mark.add_child(ball)
+	for p: Dictionary in row.parts:
+		var shapes: Dictionary = p.get("shapes", {})
+		for c: Variant in shapes.values():
+			if not is_instance_valid(c): continue
+			for m: Node in (c as Node).get_children(): m.queue_free()
+			if not show_debug: continue
+			var vis := MeshInstance3D.new()
+			var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mat.albedo_color = Color(0.2, 0.8, 1.0, 0.35); mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			if c is SpringBoneCollisionSphere3D:
+				var sm := SphereMesh.new(); sm.radius = 1.0; sm.height = 2.0; vis.mesh = sm
+				vis.set_meta(&"lmt_sphere", true)
+			elif c is SpringBoneCollisionCapsule3D:
+				vis.mesh = CapsuleMesh.new()
+				vis.set_meta(&"lmt_capsule", true)
+			else:
+				var pm := PlaneMesh.new(); pm.size = Vector2(0.6, 0.6); vis.mesh = pm
+			vis.material_override = mat
+			(c as Node).add_child(vis)
+
+
+func _physics_process(_d: float) -> void:
+	if not show_debug: return
+	for pony: Variant in _rows.keys():
+		for p: Dictionary in _rows[pony].parts:
+			for c: Variant in (p.get("shapes", {}) as Dictionary).values():
+				if not is_instance_valid(c): continue
+				for m: Node in (c as Node).get_children():
+					if m.has_meta(&"lmt_sphere"): (m as Node3D).scale = Vector3.ONE * float((c as SpringBoneCollisionSphere3D).radius)
+					elif m.has_meta(&"lmt_capsule"):
+						var cm := (m as MeshInstance3D).mesh as CapsuleMesh
+						cm.radius = float((c as SpringBoneCollisionCapsule3D).radius); cm.height = float((c as SpringBoneCollisionCapsule3D).height)
+
+
+## Each joint's swing (its turn away from the chain's rest) softly capped: up to SWING_SOFT as is,
+## then eased toward SWING_MAX (tanh), so a hard turn or stop can't fold a lock over.
+class SwingLimit extends SkeletonModifier3D:
+	func _process_modification_with_delta(_delta: float) -> void:
+		var sk := get_skeleton()
+		if sk == null: return
+		var soft := deg_to_rad(SWING_SOFT)
+		var span := deg_to_rad(SWING_MAX - SWING_SOFT)
+		for b in range(1, sk.get_bone_count()):
+			var q := sk.get_bone_pose_rotation(b)
+			if not q.is_finite(): sk.set_bone_pose_rotation(b, Quaternion.IDENTITY); continue
+			var a := q.get_angle()
+			if a <= soft: continue
+			var to := soft + span * tanh((a - soft) / span)
+			sk.set_bone_pose_rotation(b, Quaternion.IDENTITY.slerp(q, to / a))
+
+
+## The tail tip's chain, eased between its modelled curve (0) and evened out (1), before its spring
+## swings it: the spring then springs about that shape.
+class TipShape extends SkeletonModifier3D:
+	var straight: Array = []
+	var target := 0.0
+	var amount := 0.0
+	func _process_modification_with_delta(delta: float) -> void:
+		amount = move_toward(amount, target, delta * 2.0)
+		if amount <= 0.001: return
+		var sk := get_skeleton()
+		if sk == null: return
+		for k in mini(straight.size(), sk.get_bone_count()):
+			sk.set_bone_pose_rotation(k, Quaternion.IDENTITY.slerp(straight[k], amount))

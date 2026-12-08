@@ -1,0 +1,9 @@
+{
+	"id": "lively_manes_and_tails",
+	"name": "Lively Manes and Tails",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "The Mane Six's tails bend, wag, lash, tuck and flick like the show's, and their manes bounce, swing and stream behind them as they move, instead of hanging stiff. Their feelings, excitement and movement choose the motion. Settings are under Settings > More > Lively Manes and Tails; the `tail` and `mane` debug commands play and tune them.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/lively_manes_and_tails/main.gd"
+}
