@@ -15,7 +15,13 @@ func _init() -> void:
 	f.close()
 	var files := {MOD + "mod.json": ProjectSettings.globalize_path(MOD + "mod.json"), MOD + "mod.built.json": stamp, MOD + "main.gd": ProjectSettings.globalize_path(MOD + "main.gd")}
 	_walk(STAGE, files)
-	if files.size() <= 3: printerr("MOD_BUILD_FAILED nothing staged in ", STAGE); quit(1); return
+	# unfplap anatomy textures (tools/unfplap_textures.gd), loaded by main.gd at their own paths.
+	for name in DirAccess.get_files_at(MOD + "unfplap/"):
+		if name.ends_with(".res"): files[MOD + "unfplap/" + name] = ProjectSettings.globalize_path(MOD + "unfplap/" + name)
+	# game texture copies + manifest (tools/game_textures.gd), swapped in by main.gd (1.5.0).
+	for name in DirAccess.get_files_at(MOD + "game_tex/"):
+		if name.ends_with(".res") or name == "manifest.json": files[MOD + "game_tex/" + name] = ProjectSettings.globalize_path(MOD + "game_tex/" + name)
+	if files.size() <= 6: printerr("MOD_BUILD_FAILED nothing staged in ", STAGE); quit(1); return
 	var packer := PCKPacker.new()
 	if packer.pck_start(out) != OK: printerr("MOD_BUILD_FAILED cannot write ", out); quit(1); return
 	var paths := files.keys(); paths.sort()
