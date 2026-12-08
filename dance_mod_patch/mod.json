@@ -1,0 +1,10 @@
+{
+	"id": "dance_mod_patch",
+	"name": "Dance Mod fixes",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Fixes for Dance Mod 2.1.1: typing a \"y\" in the chat (or any text box) no longer starts or stops a dance or opens the dance picker.",
+	"game_version": "0.3.1-maredev",
+	"patches": {"dance_mod": "2.1.1"},
+	"extends": ["res://mods/dance_mod_patch/ext/main.gd"]
+}
