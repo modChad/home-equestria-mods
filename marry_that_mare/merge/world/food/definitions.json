@@ -270,5 +270,22 @@
 		],
 		"price_bits": 0,
 		"model": "../../../mods/marry_that_mare/models/necklace_diamond"
+	},
+	"mtm-cake-slice": {
+		"name": "Slice of wedding cake",
+		"category": "sweets",
+		"stack": 8,
+		"consume": true,
+		"drink": false,
+		"container": "",
+		"description": "A slice of your wedding cake, baked by Pinkie Pie: vanilla sponge, strawberry filling and a frosting rose. Hold to your mouth in VR; hold right-click on desktop. (Marry that Mare)",
+		"mass": 0.12,
+		"size_m": [
+			0.18,
+			0.133,
+			0.18
+		],
+		"price_bits": 0,
+		"model": "../../../mods/marry_that_mare/models/cake_slice"
 	}
 }

@@ -23,19 +23,20 @@ extends Node
 ## State (Mods.state): fiancee {id, gem ("" = no necklace yet)}, proposal_wait {id: day he may ask again}.
 const C := preload("res://mods/marry_that_mare/common.gd")
 const NECKLACE := preload("res://mods/marry_that_mare/necklace.gd")
+const API := preload("res://mods/marry_that_mare/api.gd")   ## other mods' rings, proposals (api.gd)
 const NECKLACE_PREFIX := "food:mtm-necklace-"
 const KNEEL_SECONDS := 2.0
 const REACH := 4.0   ## m: the mare he kneels to (the game talks within 4 m)
 const ANSWER_WAIT := 40.0
 const WEEK := 7
 const LOVE_HOOVES := 400
-const KNEEL := "[Observed situation, not player speech] Anon has gone down on one knee in front of you and is holding out a heart necklace: a heart-cut %s in a silver setting that Rarity made for him. He is asking you to marry him. Answer from what you truly feel for him, in your own voice and manner: yes, not yet, or no. If you say yes, agree to the engagement the way your instructions describe."
-const SPOKEN := "*kneels down on one knee in front of you and holds out a heart necklace, a heart-cut %s in a silver setting that Rarity made* Will you marry me?"
+const KNEEL := "[Observed situation, not player speech] Anon has gone down on one knee in front of you and is holding out %s. He is asking you to marry him. Answer from what you truly feel for him, in your own voice and manner: yes, not yet, or no. If you say yes, agree to the engagement the way your instructions describe."
+const SPOKEN := "*kneels down on one knee in front of you and holds out %s* Will you marry me?"
 const YES := "\\b(yes|i will|i do|of course|absolutely|gladly|i'?d love to|i'?d be honou?red|a thousand times)\\b"
 const NOT_YES := "\\b(not yet|no\\b|not ready|won'?t|too soon|someday|i need (more )?time)"
 const DEMAND := "[Observed situation, not player speech] Anon has just knelt in front of you with a heart necklace and asked you to marry him, but he is still in a relationship with %s. React in your own voice and manner: you won't answer while he's with someone else; demand that he choose one of you. One to three sentences."
 const DEMAND_OTHER := "[Observed situation, not player speech] You've just found out Anon knelt and proposed to %s while he's still in a relationship with you. React in your own voice and manner and demand that he choose one of you. One to three sentences."
-const FORCED := "[Observed situation, not player speech] Anon has gone down on one knee in front of you and is holding out a heart necklace: a heart-cut %s in a silver setting that Rarity made for him. He is asking you to marry him, and you say yes: answer in your own voice and manner, as happily as fits you."
+const FORCED := "[Observed situation, not player speech] Anon has gone down on one knee in front of you and is holding out %s. He is asking you to marry him, and you say yes: answer in your own voice and manner, as happily as fits you."
 var dig: Node
 var _kneel := 0.0
 var _asked_id := ""
@@ -91,11 +92,24 @@ func _body() -> Node:
 	var body: Variant = b.get("player_body") if b != null else null
 	return body if body is Node and "crouching" in body else null
 
+## The engagement token in his hand: a necklace's gem name, or "@food:..." for another mod's ring.
 func _held_gem() -> String:
 	for id: String in C.held_ids(get_tree()):
 		var full := id if id.begins_with("food:") else "food:" + id
 		if full.begins_with(NECKLACE_PREFIX): return full.trim_prefix(NECKLACE_PREFIX)
+		if API.rings.has(full): return API.ring_token(full)
 	return ""
+
+## What he holds out, for her prompt and the world's memory.
+static func _what(token: String, long := true) -> String:
+	if token.begins_with("@"):
+		var r: Dictionary = API.rings.get(token.trim_prefix("@"), {})
+		return str(r.get("description", "a ring"))
+	return ("a heart necklace: a heart-cut %s in a silver setting that Rarity made for him" if long else "a %s heart necklace") % token
+
+func _wear(mare: Node3D, token: String) -> void:
+	if token.begins_with("@"): API.wear_ring(mare, token)
+	else: NECKLACE.wear(mare, token)
 
 static func _id_of(n: Node) -> String:
 	var ident: Variant = n.get("identity")
@@ -154,6 +168,10 @@ func not_ready(mare: Node) -> String:
 
 func propose(mare: Node3D, gem: String) -> void:
 	var id := _id_of(mare)
+	var handler: Variant = API.proposals.get(id)
+	if handler is Callable and (handler as Callable).is_valid():   # another mod's own proposal for her
+		print("[marry_that_mare] proposal: %s's proposal is handled by another mod" % id)
+		(handler as Callable).call(mare, gem.trim_prefix("@") if gem.begins_with("@") else NECKLACE_PREFIX + gem); return
 	var name := id.replace("_", " ").capitalize()
 	var st := C.state()
 	if st.get("fiancee") is Dictionary and not (st.fiancee as Dictionary).is_empty():
@@ -172,10 +190,10 @@ func propose(mare: Node3D, gem: String) -> void:
 	if director == null: dig.say("The AI isn't running."); return
 	# Outside a chat she's told what she sees (a turn of her own). Already talking with him, that
 	# opener is refused, so the kneel goes in as Anon's own line instead.
-	if not bool(director.begin_player_greeting(id, (FORCED if C.bypass else KNEEL) % gem)):
+	if not bool(director.begin_player_greeting(id, (FORCED if C.bypass else KNEEL) % _what(gem))):
 		if str(director.get("state")) != "idle" and not director.has_method("handle_text"):
 			dig.say("%s is busy: try again in a moment." % name); return
-		director.handle_text(SPOKEN % gem)
+		director.handle_text(SPOKEN % _what(gem))
 	_asked_id = id; _asked_at = Time.get_ticks_msec() / 1000.0; _asked_gem = gem
 	var chars: Variant = director.get("characters")
 	var h: Variant = (chars[id] as Dictionary).get("history") if chars is Dictionary and (chars as Dictionary).has(id) else null
@@ -260,16 +278,36 @@ func _beat(director: Object, id: String, context: String) -> void:
 	if director.has_method("queue_generated_intent") and bool(director.queue_generated_intent(id, context.trim_prefix("[Observed situation, not player speech] "), "mtm:choose:%s:%d" % [id, Time.get_ticks_msec()], func() -> bool: return true, func() -> void: pass, true, true)): return
 	director.begin_player_greeting(id, context)
 
-func _force_engaged(mare: Node) -> void:
+func _force_engaged(mare: Node, who := "") -> void:
+	var id := who if who != "" else _asked_id
 	var runtime: Variant = mare.get_meta("relationship_runtime") if mare != null and mare.has_meta("relationship_runtime") else null
 	var bonds: Variant = runtime.get("bonds") if runtime is Object else null
+	if bonds == null:   # not loaded: the game's own bonds
+		var game: Variant = Mods.get("game")
+		var rt: Variant = game.get("relationship_runtime") if is_instance_valid(game) else null
+		bonds = rt.get("bonds") if rt is Object else null
 	if bonds == null: return
-	if bonds.has_method("agree") and bool(bonds.agree(_asked_id, "engagement")): return
-	var r: Dictionary = bonds.record_for(_asked_id)
+	if bonds.has_method("agree") and bool(bonds.agree(id, "engagement")): return
+	var r: Dictionary = bonds.record_for(id)
 	var day := float(bonds.day())
 	if float(r.get("dating_since", -1.0)) < 0.0: r["dating_since"] = day
 	r["stage"] = "engaged"; r["engaged_since"] = day
-	bonds._save(_asked_id, r)
+	bonds._save(id, r)
+
+## api.gd engage(): another mod's engagement (she proposed, say).
+func engage_from_api(id: String, item_id: String) -> void:
+	var st := C.state()
+	var mare := C.pony(get_tree(), id)
+	_force_engaged(mare, id)
+	var full := item_id if item_id == "" or item_id.contains(":") else "food:" + item_id
+	var token := ""   # a necklace keeps its gem name, a ring "@food:..."
+	if full.begins_with(NECKLACE_PREFIX): token = full.trim_prefix(NECKLACE_PREFIX)
+	elif full != "": token = API.ring_token(full)
+	st["fiancee"] = {"id": id, "gem": token}; C.save()
+	if mare != null and token != "": _wear(mare, token)
+	_record("Anon and %s are engaged!" % id.replace("_", " ").capitalize(), [])
+	print("[marry_that_mare] api: %s and Anon are engaged (by another mod)" % id)
+	if API.inst != null: API.inst.engaged.emit(id)
 
 ## Takes a heart necklace from Anon: the one in his hand, else one in his briefcase. Its gem, or "".
 func _take_necklace() -> String:
@@ -280,15 +318,17 @@ func _take_necklace() -> String:
 			if not is_instance_valid(item): continue
 			var iid := str((item as Node).get_meta("item_id", ""))
 			var full := iid if iid.begins_with("food:") else "food:" + iid
-			if not full.begins_with(NECKLACE_PREFIX): continue
+			if not full.begins_with(NECKLACE_PREFIX) and not API.rings.has(full): continue
 			var token := str((item as Node).get_meta("token", ""))
 			if b.inventory.consume(token):
 				b.held.erase(side); b.loose.erase(token); b._track.erase(side); b._claim(side, false)
 				(item as Node).queue_free()
 				if b.has_method("_refresh_holding"): b._refresh_holding()
-				return full.trim_prefix(NECKLACE_PREFIX)
+				return API.ring_token(full) if API.rings.has(full) else full.trim_prefix(NECKLACE_PREFIX)
 	for gem: String in ["diamond"] + C.COMMON_GEMS:
 		if C.take_one(get_tree(), NECKLACE_PREFIX + gem): return gem
+	for ring: String in API.rings:
+		if C.take_one(get_tree(), ring): return API.ring_token(ring)
 	return ""
 
 func _accepted(mare: Node) -> void:
@@ -297,17 +337,21 @@ func _accepted(mare: Node) -> void:
 	var taken := _take_necklace()
 	if taken != "": _asked_gem = taken
 	var st := C.state(); st["fiancee"] = {"id": _asked_id, "gem": _asked_gem}; C.save()
-	if mare is Node3D: NECKLACE.wear(mare, _asked_gem)
+	if mare is Node3D: _wear(mare, _asked_gem)
 	dig.say("%s said yes! You're engaged." % name)
-	_record("Anon knelt with a %s heart necklace and asked %s to marry him, and she said yes. They're engaged!" % [_asked_gem, name], [])
+	_record("Anon knelt with %s and asked %s to marry him, and she said yes. They're engaged!" % [_what(_asked_gem, false), name], [])
+	var id := _asked_id
 	_asked_id = ""
+	if API.inst != null: API.inst.engaged.emit(id)
 
 ## The fiancée (later the wife) wears her necklace whenever she's loaded.
 func _keep_necklace_on() -> void:
 	var f: Variant = C.state().get("fiancee")
 	if not f is Dictionary or (f as Dictionary).is_empty() or str(f.gem) == "": return
 	var mare := C.pony(get_tree(), str(f.id))
-	if mare != null and mare.get_node_or_null("MTMNecklace") == null: NECKLACE.wear(mare, str(f.gem))
+	if mare == null: return
+	if str(f.gem).begins_with("@"): API.wear_ring(mare, str(f.gem))
+	elif mare.get_node_or_null("MTMNecklace") == null: NECKLACE.wear(mare, str(f.gem))
 
 const ASK_NECKLACE := "[Observed situation, not player speech] You and Anon are engaged, but he hasn't given you an engagement necklace yet: in Ponyville that's a gem heart Rarity makes. Bring it up with him in your own voice and manner (teasing, hopeful or matter-of-fact, as fits you). One or two sentences."
 ## Engaged in the game but not through the mod: she's his fiancée. With a necklace on him, she takes
@@ -336,13 +380,15 @@ func _adopt_engaged() -> void:
 	if not has_one:
 		for gem: String in C.GEMS:
 			if C.count(get_tree(), NECKLACE_PREFIX + gem) > 0: has_one = true; break
+		for ring: String in API.rings:
+			if C.count(get_tree(), ring) > 0: has_one = true; break
 	if has_one:
 		var gem := _take_necklace()
 		if gem == "": return
 		st.fiancee = {"id": id, "gem": gem}; C.save()
-		NECKLACE.wear(mare, gem)
-		dig.say("%s took the %s heart necklace and put it on." % [name, gem])
-		_record("%s, engaged to Anon, now wears the %s heart necklace he gave her." % [name, gem], [])
+		_wear(mare, gem)
+		dig.say("%s took %s and put it on." % [name, _what(gem, false)])
+		_record("%s, engaged to Anon, now wears %s he gave her." % [name, _what(gem, false)], [])
 		return
 	if int(st.get("necklace_asked_day", -1)) == C.today(): return
 	var game: Variant = Mods.get("game")

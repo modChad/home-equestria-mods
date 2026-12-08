@@ -35,6 +35,7 @@ const LINES := preload("res://mods/marry_that_mare/wedding_lines.gd")
 const REGISTRY := preload("res://world/painting/painting_registry.gd")
 const LLM := preload("res://world/ai/llm_client.gd")
 const HALL_FIX := preload("res://mods/marry_that_mare/hall_ceilings.gd")
+const API := preload("res://mods/marry_that_mare/api.gd")   ## another mod's own ceremony (api.gd)
 const HALL_SCENE := "res://world/buildings/town_hall/rnl_hall.scn"
 const FLOOR := 0.79
 const MARK_OFFICIANT := Vector3(0, FLOOR, -4.5)
@@ -74,6 +75,7 @@ const ASK_AGAIN := "[Observed situation, not player speech] At the wedding you'r
 const PRONOUNCE := "[Observed situation, not player speech] At the wedding you're officiating, Anon and %s have both said their vows. Pronounce them married in your own words and tell Anon he may kiss the bride. One or two sentences."
 var dig: Node
 var booking: Node
+var cake: Node                   ## cake.gd: Pinkie's wedding cake (table, cutting, slices)
 var stage := ""
 var hall: Node3D
 var root: Node3D
@@ -150,6 +152,8 @@ func _process(dt: float) -> void:
 		"asking": _hold(); _speak_queued()
 		"pose": _hold(); _pose(dt); _speak_queued()
 		"married": _speak_queued()
+		"external": pass   # another mod's ceremony is running (api.gd); it calls complete_marriage
+		"cake": _hold(_bride); cake.cut_tick(dt); _speak_queued()
 		"reception": _reception(dt); _speak_queued()
 
 func _maybe_start() -> void:
@@ -174,6 +178,11 @@ func _maybe_start() -> void:
 	if gap > SETUP_RANGE and not force:
 		_why("Anon is %.0f m from the hall (needs %.0f m; hall centre %s)" % [gap, SETUP_RANGE, str(at(ROOM_CENTRE).round())], today); return
 	force = false
+	var own: Variant = API.ceremonies.get(str(wd.get("bride", "")))
+	if own is Callable and (own as Callable).is_valid():   # another mod holds this wedding its own way
+		wd["started"] = true; C.save(); _ran_here = true; stage = "external"
+		print("[marry_that_mare] ceremony: %s's wedding is run by another mod" % str(wd.get("bride", "")))
+		(own as Callable).call(wd.duplicate(true)); return
 	stage = "loading"
 	var pick := C.guest_pick()
 	if bool(pick.on): wd["guests"] = (pick.ids as Array).duplicate()
@@ -236,6 +245,7 @@ func _setup() -> void:
 	HALL_FIX.apply(hall)
 	_build_decor()
 	_build_mug_stand()
+	if is_instance_valid(cake): cake.build(root)
 	_place_drinks()
 	_hide_chest(true)
 	_guests.clear()
@@ -377,10 +387,12 @@ func _snap(p: Node3D, mark: Vector3, face_local: Vector3) -> void:
 	var xf := Transform3D(Basis.looking_at(d.normalized(), Vector3.UP), at(mark))
 	if p.has_method("reset_motion"): p.reset_motion(xf)
 
-func _hold() -> void:
+func _hold(except: Node = null) -> void:
 	if fmod(_t, 1.0) > get_process_delta_time(): return
 	for m: Array in _marks():
-		if is_instance_valid(m[0]): _reserve(m[0], true); _stand(m[0], m[2])
+		if not is_instance_valid(m[0]): continue
+		_reserve(m[0], true)
+		if m[0] != except: _stand(m[0], m[2])
 
 ## --- the spoken parts ---------------------------------------------------------------------------
 func _begin_speech() -> void:
@@ -526,7 +538,7 @@ func _certificate() -> void:
 	sb.corner_radius_top_left = 18; sb.corner_radius_top_right = 18; sb.corner_radius_bottom_left = 18; sb.corner_radius_bottom_right = 18
 	frame.add_theme_stylebox_override("panel", sb); vp.add_child(frame)
 	var off := str(wd.get("officiant", ""))
-	var sign: String = {"mayor_mare": "Mayor Mare", "celestia": "Princess Celestia", "luna": "Princess Luna"}.get(off, off)
+	var sign := API.officiant_name(off)
 	var lines := [["Certificate of Marriage", 54, 110], ["~ Ponyville Town Hall ~", 26, 190], ["This certifies that", 28, 330],
 		["Anon", 52, 400], ["and", 28, 480], [_name(_bride), 52, 550], ["were joined in marriage", 28, 650], ["on %s, before friends and family." % C.day_label(int(wd.get("day", 0))), 26, 700],
 		["Officiated by %s" % sign, 30, 860]]
@@ -557,9 +569,13 @@ func _married() -> void:
 	if bonds != null and not (bonds.has_method("agree") and bool(bonds.agree(bride, "marriage"))):
 		var r: Dictionary = bonds.record_for(bride); r["stage"] = "married"; bonds._save(bride, r)
 	dig.say("You and %s are married! Your marriage certificate is in your briefcase." % _name(_bride))
-	_record("Anon and %s were married at the Ponyville Town Hall, officiated by %s, before their friends." % [_name(_bride), str(wd.get("officiant", "")).replace("_", " ").capitalize()], [])
+	_record("Anon and %s were married at the Ponyville Town Hall, officiated by %s, before their friends." % [_name(_bride), API.officiant_name(str(wd.get("officiant", "")))], [])
+	if API.inst != null: API.inst.married.emit(bride)
 	_record("You married Anon today at the Town Hall. He said his vows to you: \"%s\"." % _vows.left(300), [bride])
-	_start_reception()
+	if is_instance_valid(cake) and cake.has_cake():
+		stage = "cake"; _t = 0.0
+		cake.start_cutting(_start_reception)
+	else: _start_reception()
 
 func _check_left() -> void:
 	if not is_instance_valid(hall): return
@@ -898,7 +914,9 @@ func _start_reception() -> void:
 		_rec[p] = {"mode": "", "until": 0.0, "next_at": randf_range(2.0, 10.0), "target": Vector3.ZERO, "drinks": 0, "id": _pid(p)}
 	var gids: Array = _guests.map(func(r: Dictionary) -> String: return str(r.id))
 	_record("Anon and %s's wedding ceremony is over; it's the reception now at the Town Hall. Chat, mingle, congratulate them and have a cider from the kegs." % _name(_bride), gids + [_pid(_bride), _pid(_officiant)])
-	dig.say("The reception has begun! Mingle, and grab a cider from the kegs by the door.")
+	var with_cake: bool = is_instance_valid(cake) and cake.has_cake()
+	if with_cake: cake.reception_started(_rec.size())
+	dig.say("The reception has begun! Mingle, grab a cider from the kegs%s." % (" and a slice of cake" if with_cake else ""))
 	var facts: Node = get_tree().get_first_node_in_group("mechanics_facts")
 	if facts != null and facts != _facts_hooked and facts.has_method("subscribe"):
 		_facts_hooked = facts
@@ -921,6 +939,7 @@ func _reception(dt: float) -> void:
 	for p: Variant in _rec.keys():
 		if not is_instance_valid(p): _rec.erase(p); continue
 		_rec_tick(p as Node3D, _rec[p])
+	if is_instance_valid(cake): cake.serve_tick(_t)
 	if _t >= _chat_at: _chat_at = _t + randf_range(14.0, 24.0); _party_line()
 	if fmod(_t, 10.0) < get_process_delta_time(): _log_routes()
 
@@ -943,6 +962,7 @@ func _rec_tick(p: Node3D, r: Dictionary) -> void:
 		print("[marry_that_mare] reception: %s leaves (%s)" % [str(r.id), owner])
 		return
 	if fmod(_t, 1.0) < get_process_delta_time(): _reserve(p, true)
+	if is_instance_valid(cake) and cake.is_server(p): return   # Pinkie handing out the cake (cake.gd)
 	match str(r.mode):
 		"walk":
 			var near := p.global_position.distance_to(r.target) < 0.9
@@ -951,18 +971,28 @@ func _rec_tick(p: Node3D, r: Dictionary) -> void:
 				if str(r.get("goal", "")) == "keg":
 					r.mode = "drink"; r.until = _t + 4.0
 					_face(p, r.get("keg", r.target))
+				elif str(r.get("goal", "")) == "cake":
+					r.mode = "eat"; r.until = _t + 4.0
+					_face(p, at(cake.TABLE))
 				else:
 					r.mode = "chat"; r.until = _t + randf_range(10.0, 22.0); r.next_at = r.until
 					var other := _nearest_other(p)
 					if other != null: _face(p, other.global_position)
 		"drink":
 			if _t >= float(r.until): _drink(p); r.mode = "chat"; r.next_at = _t + randf_range(4.0, 10.0)
+		"eat":
+			if _t >= float(r.until): cake.take_slice(p, str(r.id)); r.mode = "chat"; r.next_at = _t + randf_range(4.0, 10.0)
 		_:
 			if _t < float(r.next_at): return
 			# drift to a little group, or go for a cider (less often once she's had a few)
 			var keg_chance := 0.3 if int(r.drinks) < 3 else 0.18
 			var go_keg := false
-			if p != _officiant and randf() < keg_chance:
+			# no Pinkie to hand it out: they help themselves to a slice (once each)
+			if is_instance_valid(cake) and not cake.serving() and cake.slices_left() and not cake.had(str(r.id)) and randf() < 0.35:
+				var front := at(cake.front_local(randf_range(-0.5, 0.5)))
+				if _clear_line(p.global_position, front):
+					r.goal = "cake"; r.target = front; go_keg = true
+			if not go_keg and p != _officiant and randf() < keg_chance:
 				var k: Vector3 = KEGS[randi() % KEGS.size()]
 				var front := at(k.lerp(ROOM_CENTRE, 0.7 / maxf(0.01, k.distance_to(ROOM_CENTRE))))
 				if _clear_line(p.global_position, front):

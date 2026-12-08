@@ -55,6 +55,9 @@
 		],
 		"food:mtm-necklace-diamond": [
 			"collectible"
+		],
+		"food:mtm-cake-slice": [
+			"party"
 		]
 	},
 	"values": {
@@ -73,6 +76,7 @@
 		"food:mtm-necklace-emerald": 80,
 		"food:mtm-necklace-amethyst": 80,
 		"food:mtm-necklace-topaz": 80,
-		"food:mtm-necklace-diamond": 150
+		"food:mtm-necklace-diamond": 150,
+		"food:mtm-cake-slice": 7
 	}
 }

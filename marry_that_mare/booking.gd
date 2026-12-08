@@ -19,6 +19,8 @@ extends Node
 ## State (Mods.state "wedding"): officiant, bride, day, hour, guests, letter_sent, status.
 const C := preload("res://mods/marry_that_mare/common.gd")
 const OFFICIANTS := ["mayor_mare", "celestia", "luna"]
+const API := preload("res://mods/marry_that_mare/api.gd")   ## officiants other mods add (api.gd)
+static func officiant_ids() -> Array: return OFFICIANTS + API.officiants.keys()
 const TOGETHER := 8.0
 const NEAR := 6.0
 const GUESTS := 8
@@ -41,6 +43,8 @@ var _before: Dictionary = {}  ## her open meeting when Anon asked (an older one 
 var _primed := false
 
 static func allowed(officiant: String, bride: String) -> bool:
+	var added: Variant = API.added_rule(officiant, bride)   # an added officiant: only its own rule
+	if added != null: return bool(added)
 	match bride:
 		"luna": return officiant == "celestia"
 		"celestia": return officiant == "luna"
@@ -73,10 +77,10 @@ func _listen() -> void:
 	if director == null or not director.get("characters") is Dictionary or (director.characters as Dictionary).is_empty(): return
 	if not _primed:   # old chats (from the save) are skipped once; after that every reply counts
 		_primed = true
-		for id: String in OFFICIANTS:
+		for id: String in officiant_ids():
 			var h: Variant = (director.characters[id] as Dictionary).get("history") if (director.characters as Dictionary).has(id) else null
 			_seen[id] = (h as Array).back() if h is Array and not (h as Array).is_empty() else null
-	for id: String in OFFICIANTS:
+	for id: String in officiant_ids():
 		if not (director.characters as Dictionary).has(id): continue
 		var history: Variant = (director.characters[id] as Dictionary).get("history")
 		if not history is Array: continue
@@ -100,6 +104,9 @@ func _on_officiant_line(officiant: String, asked: String) -> void:
 	if rx.search(asked) == null and not (fiancee() != "" and _day_in(asked) >= 0 and _hour_in(asked) >= 0.0): return
 	var w := wedding()
 	if str(w.get("status", "")) == "booked": return
+	# married with the ceremony done (or one running): nothing to book, say nothing
+	if bool(C.state().get("wed", false)) or str(w.get("status", "")) == "done": return
+	if is_instance_valid(ceremony) and str(ceremony.stage) != "": return
 	var bride := fiancee()
 	var name := officiant.replace("_", " ").capitalize()
 	if bride == "": dig.say("You're not engaged yet: kneel with the necklace first."); return
@@ -237,7 +244,8 @@ func _book(officiant: String, day: int, hour: float) -> void:
 		print("[marry_that_mare] booking: guests from your list: %s" % str(w.guests))
 	C.save()
 	var bride_name := bride.replace("_", " ").capitalize()
-	var off_name := officiant.replace("_", " ").capitalize()
+	var off_name := API.officiant_name(officiant)
+	if API.inst != null: API.inst.booked.emit(w.duplicate(true))
 	dig.say("Wedding booked: %s at %s at the Town Hall, officiated by %s." % [C.day_label(day), clock_text(hour), off_name])
 	_record("Anon and %s are getting married at the Town Hall on %s at %s, officiated by %s." % [bride_name, C.day_label(day), clock_text(hour), off_name], [])
 	for g: String in w.guests:
@@ -306,7 +314,7 @@ func _postpone(w: Dictionary) -> void:
 	w["day"] = int(w.day) + 1; w["anon_waited"] = false; w["started"] = false; w["letter_sent"] = true
 	C.save()
 	var off := str(w.officiant)
-	var sign: String = {"mayor_mare": "Mayor Mare", "celestia": "Princess Celestia", "luna": "Princess Luna"}.get(off, off)
+	var sign := API.officiant_name(off)
 	var text := "Dear Anon,\n\nI'm so sorry: we couldn't hold your wedding to %s today. It's moved to tomorrow, %s, at %s at the Town Hall. Your guests have been told.\n\nWith warm wishes,\n%s" % [str(w.bride).replace("_", " ").capitalize(), C.day_label(int(w.day)), clock_text(float(w.hour)), sign]
 	var post := get_tree().get_first_node_in_group("letter_post")
 	if post != null and post.has_method("pony_sends"): post.pony_sends(off, text, "the postponed wedding", "You wrote to Anon that his wedding is moved to tomorrow.")
