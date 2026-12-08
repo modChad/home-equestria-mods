@@ -4,7 +4,9 @@ extends Node
 ##   user://vram_report.txt.
 ## Ctrl+Alt+P: physics probe (see the bottom of this file): which groups of scripts the physics
 ##   step and main thread spend their time on. Writes user://physics_probe.txt.
-## Game textures (1.5.0): ~215 of the game's own material textures ship uncompressed (RGB8/RGBA8,
+## Game textures (1.5.0; copies dropped in 1.5.1 because game 0.3.3.4 compresses these itself.
+##   The code stays but does nothing without mods/optimare/game_tex/manifest.json):
+##   ~215 of the game's own material textures shipped uncompressed (RGB8/RGBA8,
 ##   ~1 GB of video memory if all were loaded). tools/game_textures.gd makes S3TC copies (DXT1/DXT5,
 ##   BC5 for StandardMaterial normal maps, with mipmaps) from the game's own pck. Masks and any
 ##   texture a game script names are left alone (scripts may read their pixels). Loose texture files
@@ -15,6 +17,13 @@ extends Node
 ## unfplap request scan (1.5.0): unfplap checks every mare twice a second for a request (bed search,
 ##   pose checks, ~7 ms in one frame). While no unfplap mare is within 12 m (the sleep distance),
 ##   Optimare holds that scan, so only mares that near can come and ask. It runs again once one is.
+## Mod pony fix (1.5.1): game 0.3.3.4 builds ponies on a native PonyLocomotionCore node, and
+##   background_pony.gd now needs it. Mod ponies made before (apogee, dazzlings_ponified, anonfilly,
+##   ...) still use CharacterBody3D, so the script can't attach and the navigator logs
+##   "pony has no profile" every physics step. At startup Optimare finds mod scenes like that (text
+##   .tscn under res://mods/ whose root is a CharacterBody3D running background_pony.gd or a script
+##   extending it) and changes the root type in the loaded scene, in memory only; the mods' files
+##   are untouched. Only when the game has PonyLocomotionCore.
 ## Timing (1.4.1): Godot's TIME_PROCESS / TIME_PHYSICS_PROCESS monitors hold the WORST step of
 ##   the last second and update once a second, so they can't give averages. Two clock nodes
 ##   bracket every other node instead: one with the lowest process priority runs first, one with
@@ -93,6 +102,10 @@ var _tex_swapped := 0
 var _tex_skipped := {}             # paths whose game file changed
 var _initiation: Node = null
 var _scan_held := false
+
+const BG_PONY := "res://world/characters/background/background_pony.gd"
+const PONY_CORE := "PonyLocomotionCore"
+var _pony_scenes: Array = []       # patched mod pony scenes, kept loaded so the patch stays
 
 const PROBE_OUT := "user://physics_probe.txt"
 const PROBE_SCAN_WAIT_S := 2.0   # the node scan hitches; let it pass before measuring
@@ -197,6 +210,7 @@ func _on_frame_end() -> void:
 func _ready() -> void:
 	set_process(false)
 	_setup_game_textures()
+	_fix_mod_ponies()
 	if ResourceLoader.exists(UNFPLAP_RUNTIME):
 		_take_over_unfplap_textures()
 		var timer := Timer.new()
@@ -322,6 +336,8 @@ func _resume(n: Node) -> void:
 
 
 func _unfplap_line(lines: PackedStringArray) -> void:
+	if not _pony_scenes.is_empty():
+		lines.append("MOD PONIES moved to %s: %s" % [PONY_CORE, ", ".join(_pony_scenes.map(func(ps: PackedScene) -> String: return ps.resource_path.trim_prefix("res://mods/")))])
 	if _tex_loader != null:
 		lines.append("GAME TEXTURES: %d compressed copies in use (%d loose files, %d embedded in scenes), %d turned off because the game file changed" % [_tex_loader.used + _tex_swapped, _tex_loader.used, _tex_swapped, _tex_skipped.size() + _tex_loader.skipped])
 	if not ResourceLoader.exists(UNFPLAP_RUNTIME): return
@@ -1064,3 +1080,66 @@ class _TexLoader extends ResourceFormatLoader:
 		if copy == null: return ERR_FILE_CORRUPT
 		lock.lock(); used += 1; lock.unlock()
 		return copy
+
+
+# ---------------------------------------------------------------- mod pony fix (1.5.1)
+
+func _fix_mod_ponies(force := false, root := "res://mods/") -> void:
+	if not force and not ClassDB.class_exists(PONY_CORE): return
+	var found: Array = []
+	_find_pony_scenes(root, found, 0)
+	for path: String in found:
+		var ps := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REUSE) as PackedScene
+		if ps == null: continue
+		var b: Dictionary = ps.get("_bundled")
+		var names: PackedStringArray = b.get("names", PackedStringArray())
+		var nodes: PackedInt32Array = b.get("nodes", PackedInt32Array())
+		if nodes.size() < 3 or nodes[2] < 0 or nodes[2] >= names.size() or names[nodes[2]] != "CharacterBody3D": continue
+		var idx := names.find(PONY_CORE)
+		if idx < 0:
+			names.append(PONY_CORE); idx = names.size() - 1
+		nodes[2] = idx   # root node: parent, owner, TYPE, name, ...
+		b["names"] = names; b["nodes"] = nodes
+		ps.set("_bundled", b)
+		if ps.get_state().get_node_type(0) == StringName(PONY_CORE):
+			_pony_scenes.append(ps)
+	if not _pony_scenes.is_empty():
+		print("[optimare] mod ponies moved to %s: %s" % [PONY_CORE, ", ".join(_pony_scenes.map(func(ps: PackedScene) -> String: return ps.resource_path))])
+
+
+## Text .tscn files under res://mods/ whose root is a CharacterBody3D running background_pony.gd
+## (directly, or through a script whose first line extends it). Cheap: reads headers only.
+func _find_pony_scenes(dir: String, out: Array, depth: int) -> void:
+	if depth > 6 or dir.begins_with("res://mods/optimare/"): return
+	for sub in DirAccess.get_directories_at(dir):
+		if not sub.begins_with("."): _find_pony_scenes(dir + sub + "/", out, depth + 1)
+	for n in DirAccess.get_files_at(dir):
+		if not n.ends_with(".tscn"): continue
+		var f := FileAccess.open(dir + n, FileAccess.READ)
+		if f == null: continue
+		var scripts := {}   # ext id -> path
+		var root_ok := false
+		var script_id := ""
+		var lines := 0
+		while not f.eof_reached() and lines < 40:
+			var line := f.get_line(); lines += 1
+			if line.begins_with("[ext_resource") and line.contains("type=\"Script\""):
+				scripts[line.get_slice("id=\"", 1).get_slice("\"", 0)] = line.get_slice("path=\"", 1).get_slice("\"", 0)
+			elif line.begins_with("[node"):
+				if line.contains("parent="): break
+				root_ok = line.contains("type=\"CharacterBody3D\"")
+			elif root_ok and line.begins_with("script = ExtResource(\""):
+				script_id = line.get_slice("\"", 1)
+				break
+		if root_ok and scripts.has(script_id) and _is_bg_pony_script(scripts[script_id]):
+			out.append(dir + n)
+
+
+static func _is_bg_pony_script(path: String) -> bool:
+	if path == BG_PONY: return true
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null: return false
+	for i in 5:
+		var line := f.get_line().strip_edges()
+		if line.begins_with("extends"): return line.contains(BG_PONY)
+	return false

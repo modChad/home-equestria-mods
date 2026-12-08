@@ -1,11 +1,16 @@
 # Optimare
 
-- **Version:** 1.5.0
+- **Version:** 1.5.1
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.2-maredev
 - **Works on:** desktop and VR
 
 General performance tweaks for the game's own models, made with the Quest 3 in mind. Each version takes on a little more; the look stays the same.
+
+## 1.5.1: Mod ponies on game 0.3.3.4
+
+- **Fixes mod ponies on 0.3.3.4.** The game now builds ponies on a new native node. Ponies from older mods (Apogee and Delta Vee from apogee, the Dazzlings from dazzlings_ponified, Anonfilly) still used the old one, so their movement script couldn't attach and the log filled with "pony has no profile". Optimare switches those ponies to the new node as the game starts, in memory only; the mods' own files aren't changed. Does nothing on older game versions.
+- **Texture copies removed.** Game 0.3.3.4 now compresses those textures itself, so Optimare's copies were no longer used. The pack is back to about 7 MB.
 
 ## 1.5.0: Game textures and unfplap request scan
 

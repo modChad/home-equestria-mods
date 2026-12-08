@@ -19,7 +19,7 @@ func _init() -> void:
 	for name in DirAccess.get_files_at(MOD + "unfplap/"):
 		if name.ends_with(".res"): files[MOD + "unfplap/" + name] = ProjectSettings.globalize_path(MOD + "unfplap/" + name)
 	# game texture copies + manifest (tools/game_textures.gd), swapped in by main.gd (1.5.0).
-	for name in DirAccess.get_files_at(MOD + "game_tex/"):
+	for name in (DirAccess.get_files_at(MOD + "game_tex/") if DirAccess.dir_exists_absolute(MOD + "game_tex/") else PackedStringArray()):
 		if name.ends_with(".res") or name == "manifest.json": files[MOD + "game_tex/" + name] = ProjectSettings.globalize_path(MOD + "game_tex/" + name)
 	if files.size() <= 6: printerr("MOD_BUILD_FAILED nothing staged in ", STAGE); quit(1); return
 	var packer := PCKPacker.new()
