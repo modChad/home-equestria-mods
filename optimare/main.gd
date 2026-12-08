@@ -24,6 +24,19 @@ extends Node
 ##   .tscn under res://mods/ whose root is a CharacterBody3D running background_pony.gd or a script
 ##   extending it) and changes the root type in the loaded scene, in memory only; the mods' files
 ##   are untouched. Only when the game has PonyLocomotionCore.
+## Invisible pony debug (1.5.2): game 0.3.3.4 ponies turn invisible at any distance and come
+##   back later (a game bug, also on a clean install). Ctrl+Alt+Shift+V (1.5.4; Ctrl+Alt+I was taken by the game's inventory) writes every pony within 20 m to
+##   the log and user://pony_inspect.txt: tier, which body shows (rig / merged far mesh / impostor),
+##   each mesh's visibility, layers, visibility range, transparency and where its bounds sit
+##   relative to her. Ctrl+Alt+O turns the main view's occlusion culling off and on (house shells
+##   become occluders; a wrong one hides whatever is behind it). Both only act when pressed.
+## Invisible pony workaround (1.5.5): the crowd (world/characters/crowd/pony_crowd.gd) hides each
+##   pony's model pivot while she's outside the camera's view. Since 0.3.3.4 that test runs in native
+##   code (FrameOwnersNative, libpony_solver) and hides ponies in plain view without showing them
+##   again; the pony inspect showed every mesh hidden on HERO/NEAR ponies with no far mesh or
+##   impostor. pony_crowd.gd still has its script version of the same test and uses it when its
+##   static `_frame_native` is null, so Optimare sets that to null (in memory; the game's files are
+##   untouched). Ctrl+Alt+Shift+O switches native / script to compare.
 ## Timing (1.4.1): Godot's TIME_PROCESS / TIME_PHYSICS_PROCESS monitors hold the WORST step of
 ##   the last second and update once a second, so they can't give averages. Two clock nodes
 ##   bracket every other node instead: one with the lowest process priority runs first, one with
@@ -106,6 +119,11 @@ var _scan_held := false
 const BG_PONY := "res://world/characters/background/background_pony.gd"
 const PONY_CORE := "PonyLocomotionCore"
 var _pony_scenes: Array = []       # patched mod pony scenes, kept loaded so the patch stays
+
+const CROWD_SCRIPT := "res://world/characters/crowd/pony_crowd.gd"
+var _crowd_script: Script = null    # kept loaded so its statics (and our change) stay
+var _crowd_native: Object = null    # the game's FrameOwnersNative, kept to switch back
+var _crowd_fix := false
 
 const PROBE_OUT := "user://physics_probe.txt"
 const PROBE_SCAN_WAIT_S := 2.0   # the node scan hitches; let it pass before measuring
@@ -211,6 +229,7 @@ func _ready() -> void:
 	set_process(false)
 	_setup_game_textures()
 	_fix_mod_ponies()
+	_set_crowd_fix(true)
 	if ResourceLoader.exists(UNFPLAP_RUNTIME):
 		_take_over_unfplap_textures()
 		var timer := Timer.new()
@@ -336,6 +355,8 @@ func _resume(n: Node) -> void:
 
 
 func _unfplap_line(lines: PackedStringArray) -> void:
+	if _crowd_script != null:
+		lines.append("CROWD view test: %s" % ("script (Optimare workaround for invisible ponies)" if _crowd_fix else "native"))
 	if not _pony_scenes.is_empty():
 		lines.append("MOD PONIES moved to %s: %s" % [PONY_CORE, ", ".join(_pony_scenes.map(func(ps: PackedScene) -> String: return ps.resource_path.trim_prefix("res://mods/")))])
 	if _tex_loader != null:
@@ -346,10 +367,15 @@ func _unfplap_line(lines: PackedStringArray) -> void:
 	lines.append("UNFPLAP: %d mares, %d asleep (idle and over %.0f m away; wake within %.0f m); %d of %d anatomy textures compressed" % [total, _sleeping.size(), SLEEP_AT_M, WAKE_AT_M, _textures_swapped, UNFPLAP_TEX.size()])
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
+## _input, not _unhandled_key_input (1.5.3): the game opens its inventory on I before unhandled
+## input reaches mods, so Ctrl+Alt+I never got here. Only Ctrl+Alt combos are taken.
+func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or not key.ctrl_pressed or not key.alt_pressed: return
-	if key.physical_keycode == KEY_V:
+	if key.physical_keycode == KEY_V and key.shift_pressed:
+		_inspect_ponies()   # 1.5.4: was Ctrl+Alt+I, which the game takes for its inventory first
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_V:
 		_start_report()
 		get_viewport().set_input_as_handled()
 	elif key.physical_keycode == KEY_H:
@@ -357,6 +383,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif key.physical_keycode == KEY_P:
 		_start_probe()
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_O and key.shift_pressed:
+		_set_crowd_fix(not _crowd_fix)
+		_say("Crowd view test: %s" % ("script (Optimare workaround)" if _crowd_fix else "native (the game's own)"))
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_O:
+		var vp := get_viewport()
+		vp.use_occlusion_culling = not vp.use_occlusion_culling
+		_say("Occlusion culling %s (%d occluders in the world)" % ["ON" if vp.use_occlusion_culling else "OFF", get_tree().root.find_children("*", "OccluderInstance3D", true, false).size()])
 		get_viewport().set_input_as_handled()
 
 
@@ -1143,3 +1178,81 @@ static func _is_bg_pony_script(path: String) -> bool:
 		var line := f.get_line().strip_edges()
 		if line.begins_with("extends"): return line.contains(BG_PONY)
 	return false
+
+
+# ---------------------------------------------------------------- invisible pony debug (1.5.2)
+
+const INSPECT_OUT := "user://pony_inspect.txt"
+const INSPECT_M := 20.0
+
+func _inspect_ponies() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null: _say("No camera"); return
+	var at := cam.global_position
+	var vp := get_viewport()
+	var lines := PackedStringArray()
+	lines.append("== Optimare pony inspect %s  camera (%.1f, %.1f, %.1f) cull_mask %d  occlusion %s  occluders %d" % [Time.get_datetime_string_from_system(), at.x, at.y, at.z, cam.cull_mask, "on" if vp.use_occlusion_culling else "off", get_tree().root.find_children("*", "OccluderInstance3D", true, false).size()])
+	var ponies: Array = []
+	for n: Node in get_tree().get_nodes_in_group("ai_characters"):
+		if n is Node3D and is_instance_valid(n) and (n as Node3D).global_position.distance_to(at) <= INSPECT_M:
+			ponies.append(n)
+	ponies.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(at) < b.global_position.distance_to(at))
+	for p: Node3D in ponies:
+		var d := p.global_position.distance_to(at)
+		var tier: Variant = p.get("sim_tier")
+		var fields := []
+		fields.append("crowd_hidden=%s" % p.has_meta(&"crowd_hidden"))
+		var piv: Variant = p.get("pivot")
+		if piv is Node3D: fields.append("pivot_visible=%s" % (piv as Node3D).visible)
+		for f in ["_far_mesh_shown", "_impostor_shown", "_near_waiting", "_far_mesh_waiting", "_far", "motion_paused", "coarse_motion", "_held"]:
+			var v: Variant = p.get(f)
+			if v != null: fields.append("%s=%s" % [f.trim_prefix("_"), v])
+		lines.append("%s  %.1f m  %s  visible_in_tree=%s  scale=%.2f  tier=%s  %s" % [p.name, d, p.get_class(), p.is_visible_in_tree(), p.global_basis.get_scale().x, ["HERO", "NEAR", "FAR"][int(tier)] if tier is int and int(tier) >= 0 and int(tier) < 3 else str(tier), " ".join(fields)])
+		var shown := 0; var hidden := 0
+		for g: Node in p.find_children("*", "GeometryInstance3D", true, false):
+			var gi := g as GeometryInstance3D
+			var vis := gi.is_visible_in_tree()
+			if vis: shown += 1
+			else: hidden += 1
+			var mesh_name := ""
+			var aabb := AABB()
+			if gi is MeshInstance3D:
+				var mesh := (gi as MeshInstance3D).mesh
+				mesh_name = "no mesh" if mesh == null else "%d surf" % mesh.get_surface_count()
+				aabb = gi.global_transform * gi.get_aabb()
+			else:
+				aabb = gi.global_transform * gi.get_aabb()
+			var off := aabb.get_center().distance_to(p.global_position) if aabb.size != Vector3.ZERO else -1.0
+			var mat := gi.material_override
+			var extra := ""
+			if gi.visibility_range_end > 0.0 or gi.visibility_range_begin > 0.0: extra += " vis_range %.0f-%.0f" % [gi.visibility_range_begin, gi.visibility_range_end]
+			if gi.transparency > 0.0: extra += " transparency %.2f" % gi.transparency
+			if mat != null: extra += " override %s" % mat.get_class()
+			if (gi.layers & cam.cull_mask) == 0: extra += " NOT IN CAMERA LAYERS"
+			lines.append("    %s %-28s %s  %s  bounds %.1f m wide, %.1f m from her%s" % ["+" if vis else "-", String(p.get_path_to(gi)).right(28), gi.get_class(), mesh_name, aabb.size.length(), off, extra])
+		lines.append("    meshes shown %d, hidden %d" % [shown, hidden])
+	if ponies.is_empty(): lines.append("(no ponies within %.0f m)" % INSPECT_M)
+	var text := "\n".join(lines)
+	print(text)
+	var f := FileAccess.open(INSPECT_OUT, FileAccess.READ_WRITE if FileAccess.file_exists(INSPECT_OUT) else FileAccess.WRITE)
+	if f != null:
+		f.seek_end(); f.store_string(text + "\n\n"); f.close()
+	_say("Pony inspect: %d ponies within %.0f m written to %s" % [ponies.size(), INSPECT_M, ProjectSettings.globalize_path(INSPECT_OUT)])
+
+
+# ---------------------------------------------------------------- crowd view test workaround (1.5.5)
+
+func _set_crowd_fix(on: bool) -> void:
+	if _crowd_script == null:
+		if not ResourceLoader.exists(CROWD_SCRIPT): return
+		_crowd_script = load(CROWD_SCRIPT) as Script
+		if _crowd_script == null: return
+	var current: Variant = _crowd_script.get("_frame_native")
+	if current is Object and current != null: _crowd_native = current
+	if on:
+		if _crowd_native == null: _crowd_fix = false; return   # no native test in this game version
+		_crowd_script.set("_frame_native", null)
+	elif _crowd_native != null:
+		_crowd_script.set("_frame_native", _crowd_native)
+	_crowd_fix = on and _crowd_script.get("_frame_native") == null
+	print("[optimare] crowd view test: ", "script (workaround)" if _crowd_fix else "native")

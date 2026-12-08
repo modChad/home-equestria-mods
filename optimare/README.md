@@ -1,11 +1,32 @@
 # Optimare
 
-- **Version:** 1.5.1
+- **Version:** 1.5.5
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.2-maredev
 - **Works on:** desktop and VR
 
 General performance tweaks for the game's own models, made with the Quest 3 in mind. Each version takes on a little more; the look stays the same.
+
+## 1.5.5: Invisible pony workaround (game 0.3.3.4)
+
+- **Ponies turning invisible.** The game hides ponies that are outside your view so it doesn't draw them. Since 0.3.3.4 that check runs in new native code that hides ponies in plain view and doesn't show them again. The game still has its older script version of the same check; Optimare switches to it (in memory only; the game's files aren't changed). Costs a few hundredths of a millisecond a frame.
+- **Ctrl+Alt+Shift+O** switches between the game's native check and the workaround, to compare.
+- The pony inspect (Ctrl+Alt+Shift+V) and the report now show whether a pony was hidden by that check.
+
+## 1.5.4: New inspect key
+
+- The pony inspect moved to **Ctrl+Alt+Shift+V**. The game opens its inventory on Ctrl+Alt+I before mods can see it.
+
+## 1.5.3: Hotkey fix
+
+- Optimare's Ctrl+Alt keys are now caught before the game's own keys. Ctrl+Alt+I opened the inventory instead of the pony inspect.
+
+## 1.5.2: Invisible pony tools
+
+On game 0.3.3.4 ponies sometimes turn invisible and come back later (a game bug; it happens without mods too). Two keys to help track it down:
+
+- **Ctrl+Alt+I** (Ctrl+Alt+Shift+V since 1.5.4) while a pony is invisible: writes every pony within 20 m to `pony_inspect.txt` (and the log): which body she's showing, and whether each of her meshes is on, off or outside the camera's view layers.
+- **Ctrl+Alt+O**: turns occlusion culling off and on. If an invisible pony comes back when it's off, a house "blocker" was hiding her.
 
 ## 1.5.1: Mod ponies on game 0.3.3.4
 
