@@ -95,10 +95,29 @@ static func _relaunch(page, into_save: bool, path: String, world_id: String) -> 
 	var user := preload("res://world/dev_tools.gd").user_args()
 	if not user.is_empty() and not args.has("--"):
 		args.append("--"); args.append_array(user)
-	var image := OS.get_environment("APPIMAGE")
-	var exe := image if not image.is_empty() else OS.get_executable_path()
+	var exe := _relaunch_path()
 	print("[modchads_modmanager] reloading %s: %s %s" % ["into a save" if into_save else "to the main menu", exe, " ".join(args)])
 	if OS.create_process(exe, args) < 0:
 		if into_save: DirAccess.remove_absolute(note_file)
 		Settings.message = "Could not start the game again. Close it and start it yourself."; page.refresh(); return
 	page.get_tree().quit()
+
+
+## The program to start again: the running executable, or its AppImage when the game really runs
+## from one. APPIMAGE is used only if APPDIR (where the AppImage is mounted) is set, the running
+## executable is inside it, and APPIMAGE names an existing .AppImage file; otherwise a stray or
+## planted APPIMAGE could start some other program.
+static func _relaunch_path() -> String:
+	var exe := OS.get_executable_path()
+	var image := OS.get_environment("APPIMAGE")
+	var mount := OS.get_environment("APPDIR")
+	if image.is_empty() or mount.is_empty(): return exe
+	if not exe.simplify_path().begins_with(mount.simplify_path().trim_suffix("/") + "/"): return exe
+	if not image.is_absolute_path() or not FileAccess.file_exists(image): return exe
+	# An AppImage is an ELF file with "AI" and its type (1 or 2) at bytes 8-10, whatever its name.
+	var f := FileAccess.open(image, FileAccess.READ)
+	if f == null: return exe
+	var head := f.get_buffer(11); f.close()
+	if head.size() < 11 or head.slice(0, 4) != PackedByteArray([0x7f, 0x45, 0x4c, 0x46]): return exe
+	if head[8] != 0x41 or head[9] != 0x49 or not head[10] in [1, 2]: return exe
+	return image

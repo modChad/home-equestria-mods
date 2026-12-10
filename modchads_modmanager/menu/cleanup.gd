@@ -21,12 +21,17 @@ static func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-## The full path of a pack directly in one of the mods folders, or "".
+## The exact path the loader recorded for this superseded pack (its row in LOADER.packs), or "" if
+## there is none, it isn't directly in one of the mods folders, or the file is gone. Never a search
+## by file name, so a same-named file in another mods folder is never the one moved.
 static func path_of(file: String) -> String:
 	if file.is_empty() or file != file.get_file(): return ""   # bundled/…, (source)…, sub paths
-	for dir: String in LOADER.mod_dirs():
-		var path := str(dir).path_join(file)
-		if FileAccess.file_exists(path): return path
+	var dirs: Array = LOADER.mod_dirs().map(func(d: Variant) -> String: return str(d).simplify_path())
+	for row: Dictionary in LOADER.packs:
+		if str(row.get("file", "")) != file or str(row.get("superseded_by", "")).is_empty() or bool(row.get("bundled", false)): continue
+		var path := str(row.get("path", ""))
+		if path.get_file() != file or path.get_base_dir().simplify_path() not in dirs: return ""
+		return path if FileAccess.file_exists(path) else ""
 	return ""
 
 

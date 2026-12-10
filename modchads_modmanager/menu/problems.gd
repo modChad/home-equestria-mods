@@ -25,7 +25,7 @@ static func collect() -> Array:
 		var file := str(row.file)
 		if CLEANUP.moved.has(file): continue   # moved to old/ this session
 		var on := LOADER.switched_on(file)
-		var base := {"file": file, "name": name, "on": on, "switchable": bool(row.get("switchable", true)), "version": str(row.version)}
+		var base := {"file": file, "name": name, "on": on, "switchable": bool(row.get("switchable", true)), "version": str(row.version), "author": str(row.get("author", ""))}
 		var reason := str(row.get("reason", ""))
 		var error := str(row.get("error", ""))
 		if not str(row.get("superseded_by", "")).is_empty():
@@ -139,7 +139,7 @@ static func build(page, list: VBoxContainer) -> void:
 				page.mm_view = "installed"; page.mm_query = str(p.name); page.mm_filter = "all"
 				installed.build(page, page.mm_list); page.refresh(); page._redraw())
 			show.add_theme_font_size_override("font_size", fs - 4)
-		var listing: Dictionary = BROWSE.newer_listing(str(p.name), str(p.get("version", ""))) if not str(p.file).is_empty() else {}
+		var listing: Dictionary = BROWSE.newer_listing(str(p.name), str(p.get("version", "")), str(p.get("author", ""))) if not str(p.file).is_empty() else {}
 		if not listing.is_empty():
 			var lid := BROWSE.listing_id(listing)
 			var progress := str(BROWSE.installing.get(lid, ""))
