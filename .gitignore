@@ -8,10 +8,12 @@ bugs/*
 
 # In development: not released, kept out of git (also "wip": true in mod.json)
 fluttershy_cottage/
+hospital/
 Cottage/
 milky_way/
 cuddlebug_debug/
 queen_chrysalis_patch/
+sugarcube_overhaul/
 
 # Source art (large .blend/.glb), not needed to build or play
 marry_that_mare/assets/

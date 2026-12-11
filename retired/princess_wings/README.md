@@ -1,5 +1,7 @@
 # Princess Wings
 
+> **Retired (2026-12-11):** merged into **Better Wings and Flight**, which moves the princesses' open wings onto their shoulder blades the same way and also makes them bend from there. Switch Princess Wings off and delete `princess-wings-v1.0.0.pck` once you have Better Wings and Flight (while both are on, Better Wings and Flight leaves the placement to Princess Wings, so nothing moves twice).
+
 - **Version:** 1.0.0
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev

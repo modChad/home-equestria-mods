@@ -1,0 +1,9 @@
+{
+	"id": "optimare_vr",
+	"name": "Optimare VR",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Optimare for PC VR players. Adds VR options under Settings > More > Optimare VR: headset resolution (50-100%), foveated rendering and VR anti-aliasing, because the game ignores Render scale in VR. Nothing changes until you choose it. Also carries Optimare's lighter princess models, the unfplap savings and the mod pony and invisible pony fixes, so install this instead of Optimare. Untested in a headset: please report what you get.",
+	"game_version": "0.3.3.5-maredev",
+	"entry": "res://mods/optimare_vr/main.gd"
+}
