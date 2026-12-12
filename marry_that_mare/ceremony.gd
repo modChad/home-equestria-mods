@@ -164,6 +164,7 @@ func _maybe_start() -> void:
 		_resumed = true
 		print("[marry_that_mare] ceremony: reloaded mid-wedding; it's booked again")
 	if str(wd.get("status", "")) != "booked" or bool(wd.get("started", false)) and not force: return
+	if not C.adult_ok(str(wd.get("bride", ""))): return   # adults only
 	var clock := get_node_or_null("/root/TimeOfDay")
 	var today := clock != null and int(clock.day) == int(wd.get("day", -1))
 	if clock == null or _find_hall() == null:

@@ -183,7 +183,7 @@ func _rarity_letter() -> void:
 	if not ready and is_instance_valid(proposal):
 		for n: Node in get_tree().get_nodes_in_group("ai_characters"):
 			var who: Variant = n.get("identity")
-			if who is Resource and (bool(who.get("filly")) or bool(who.get("stallion"))): continue
+			if C.young_node(n) or who is Resource and bool(who.get("stallion")): continue
 			var saved := C.bypass; C.bypass = false
 			var why: String = proposal.not_ready(n)
 			C.bypass = saved

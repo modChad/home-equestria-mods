@@ -108,6 +108,7 @@ func _on_officiant_line(officiant: String, asked: String) -> void:
 	if bool(C.state().get("wed", false)) or str(w.get("status", "")) == "done": return
 	if is_instance_valid(ceremony) and str(ceremony.stage) != "": return
 	var bride := fiancee()
+	if bride != "" and not C.adult_ok(bride): return   # adults only
 	var name := officiant.replace("_", " ").capitalize()
 	if bride == "": dig.say("You're not engaged yet: kneel with the necklace first."); return
 	var at := C.player_position(get_tree())
@@ -227,6 +228,7 @@ static func clock_text(hour: float) -> String:
 
 func _book(officiant: String, day: int, hour: float) -> void:
 	var bride := fiancee()
+	if not C.adult_ok(bride): return   # adults only
 	var w := wedding()
 	w.clear()
 	w.merge({"status": "booked", "officiant": officiant, "bride": bride, "day": day, "hour": hour, "letter_sent": false})

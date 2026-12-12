@@ -99,6 +99,7 @@ func set_ceremony(bride_id: String, start: Callable) -> void:
 ## --- marriage state --------------------------------------------------------------------------------------
 func complete_marriage(bride_id: String) -> void:
 	var id := bride_id.to_lower()
+	if not C.adult_ok(id): return   # adults only
 	var st := C.state()
 	var f: Variant = st.get("fiancee")
 	var gem := str((f as Dictionary).get("gem", "")) if f is Dictionary and str((f as Dictionary).get("id", "")) == id else ""

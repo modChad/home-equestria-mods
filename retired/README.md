@@ -11,4 +11,4 @@ kept here for reference. Nothing in this folder is built (`build_packs.sh` only 
 | [Mod Reloader](mod_reloader/README.md) | 1.0.0 | `mod-reloader-v1.0.0.pck` | [modChads modManager](../modchads_modmanager/README.md) 1.0.0 (2026-11-27) |
 | modChad's Mod Menu | 1.0.0 | `modchads-mod-menu-v1.0.0.pck` | Renamed to [modChads modManager](../modchads_modmanager/README.md) 1.1.0 (2026-11-27) |
 | [Kiss intensity](../kiss_intensity/README.md) | 0.7.2 | `kiss-intensity-v0.7.2.pck` | [Kiss intensity](../kiss_intensity/README.md) 0.7.3, same files (2026-11-27) |
-| [Princess Wings](princess_wings/README.md) | 1.0.0 | `princess-wings-v1.0.0.pck` | Better Wings and Flight 0.1.0 (in development) (2026-12-11) |
+| [Princess Wings](princess_wings/README.md) | 1.0.0 | `princess-wings-v1.0.0.pck` | Pegasus Overhaul 0.1.0 (in development) (2026-12-11) |

@@ -147,3 +147,69 @@ static func good_terms(p: Node) -> bool:
 	var r := bond(p)
 	var stage := str(r.get("stage", "acquaintance"))
 	return stage in ["close_friend", "dating", "engaged", "married"] or (stage == "friend" and float(r.get("trust", 0.0)) >= 40.0)
+
+## --- adults only ------------------------------------------------------------------------------------
+## Nothing in this mod ever happens with a young pony: no proposal, engagement, booking, wedding or
+## necklace. A pony is young if her identity says filly, or her id (or the character she's a copy
+## of) is one of the game's fillies (filly_roster.json, roster.json) or a show foal.
+const YOUNG_IDS := ["apple_bloom", "sweetie_belle", "scootaloo", "diamond_tiara", "silver_spoon", "dinky_doo",
+	"ruby_pinch", "archer", "noi", "babs_seed", "twist", "pipsqueak", "cream_puff", "peachy_pie", "liza_doolots",
+	"tootsie_flute", "snips", "snails", "featherweight", "button_mash", "rumble", "first_base", "lily_longsocks", "zipporwhill"]
+static var _young: Dictionary = {}
+static func _young_ids() -> Dictionary:
+	if not _young.is_empty(): return _young
+	for id: String in YOUNG_IDS: _young[id] = true
+	for path: String in ["res://world/characters/background/filly_roster.json", "res://world/characters/background/roster.json"]:
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		var rows: Array = []
+		if data is Array: rows = data
+		elif data is Dictionary:
+			for v: Variant in (data as Dictionary).values():
+				if v is Array: rows += v
+		for r: Variant in rows:
+			if r is Dictionary and bool((r as Dictionary).get("filly", false)): _young[str(r.get("id", "")).to_lower()] = true
+	return _young
+
+static func young_node(p: Node) -> bool:
+	if p == null: return false
+	var ident: Variant = p.get("identity")
+	if ident is Resource:
+		if bool(ident.get("filly")): return true
+		if _young_ids().has(str(ident.get("id")).to_lower()) or _young_ids().has(str(ident.get("character_id")).to_lower()): return true
+	return _young_ids().has(str(p.get_meta("relationship_id", "")).to_lower())
+
+## True only for a pony this mod may marry: not young by id, and (if she's loaded) not young by her
+## identity either.
+static func adult_ok(id: String) -> bool:
+	id = id.to_lower()
+	if id == "" or _young_ids().has(id): return false
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree == null or not young_node(pony(tree, id))
+
+## --- other mods rewriting this mod's scripts -------------------------------------------------------------
+## Other mods use the hooks in api.gd. A mod that takes over one of these scripts (mod.json "extends")
+## switches that part of Marry that Mare off; main.gd reads this at start.
+const ROOT := "res://mods/marry_that_mare/"
+const OWN := ["common", "dig", "talk", "chain", "order", "proposal", "necklace", "booking", "ceremony", "cake",
+	"cake_model", "api", "hall_ceilings", "map_overlay", "map_reader", "wedding_lines", "settings_ui"]
+const BLOCKED_MODS := ["marryfillypatch"]
+static var taken_over: Dictionary = {}   ## our script name -> the mod that took it over
+
+static func find_takeovers() -> void:
+	taken_over.clear()
+	var mods: Node = Engine.get_main_loop().root.get_node_or_null("/root/Mods") if Engine.get_main_loop() is SceneTree else null
+	var rx := RegEx.create_from_string("(?m)^extends\\s+[\"']" + ROOT.replace(".", "\\.") + "([a-z_]+)\\.gd[\"']")
+	if mods != null and mods.has_method("list"):
+		for m: Variant in mods.list():
+			if not m is Dictionary or str(m.get("id", "")) == MOD: continue
+			var who := str(m.get("id", ""))
+			for path: Variant in m.get("extends", []):
+				var found := rx.search(FileAccess.get_file_as_string(str(path)))
+				if found != null: taken_over[found.get_string(1)] = who
+			if who in BLOCKED_MODS and (mods.has_method("is_active") and bool(mods.is_active(who))):
+				for name: String in ["proposal", "talk", "chain", "necklace"]: taken_over[name] = who
+	for name: String in OWN:   # our own scripts extend the engine's classes, never another script
+		var s := load(ROOT + name + ".gd") as Script
+		if s != null and s.get_base_script() != null and not taken_over.has(name): taken_over[name] = "another mod"
+
+static func off(name: String) -> bool: return taken_over.has(name)

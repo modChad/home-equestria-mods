@@ -1,6 +1,6 @@
 # Marry that Mare!
 
-- **Version:** 1.1.0
+- **Version:** 1.1.1
 - **Author:** modChad
 - **Made for:** Home: Equestria 0.3.3.2-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -27,7 +27,7 @@ Already engaged or married through the game's own system? The mod picks it up: a
 
 ## Install
 
-Put `marry-that-mare-v1.1.0.pck` in your mods folder (and remove any older copy).
+Put `marry-that-mare-v1.1.1.pck` in your mods folder (and remove any older copy).
 
 ## Known issues
 
@@ -39,12 +39,13 @@ Put `marry-that-mare-v1.1.0.pck` in your mods folder (and remove any older copy)
 
 ## Changes
 
+- **1.1.1:** Bug fixes and stability improvements.
 - **1.1.0:** Pinkie's wedding cake (order, cutting, slices at the reception). Hooks for other mods (below). Fix: talking about a wedding near an officiant after your own wedding no longer tries to book another one.
 - **1.0.0:** first release.
 
 ## For modders
 
-Other mods can add officiants, rings, their own proposals and ceremonies. Find the hooks at run time (after mods have loaded):
+Other mods can add officiants, rings, their own proposals and ceremonies. Please extend Marry that Mare only through these hooks: if another mod changes this mod's own script files, the changed parts switch themselves off. Find the hooks at run time (after mods have loaded):
 
 ```gdscript
 var mtm := get_tree().get_first_node_in_group("marry_that_mare_api")

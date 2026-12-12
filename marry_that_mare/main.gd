@@ -24,6 +24,11 @@ var api: Node   ## hooks for other mods: group "marry_that_mare_api" (api.gd)
 var _ui: RefCounted
 
 func _ready() -> void:
+	# common.gd holds the adults-only check every part uses: if another mod has rewritten it, nothing runs
+	if (load("res://mods/marry_that_mare/common.gd") as Script).get_base_script() != null:
+		print("[marry_that_mare] common.gd is changed by another mod: Marry that Mare is switched off (other mods should use the hooks in api.gd)")
+		return
+	C.find_takeovers()   # a part another mod has rewritten is switched off (common.gd)
 	dig = DIG.new(); dig.name = "Dig"; add_child(dig)
 	chain = CHAIN.new(); chain.name = "Chain"; chain.dig = dig; add_child(chain)
 	order = ORDER.new(); order.name = "Order"; order.dig = dig; add_child(order)
@@ -36,8 +41,12 @@ func _ready() -> void:
 	api = API.new(); api.name = "API"; api.proposal = proposal; api.booking = booking; api.ceremony = ceremony; add_child(api)
 	talk = TALK.new(); talk.name = "Talk"; talk.dig = dig; talk.chain = chain; talk.order = order; add_child(talk)
 	order.talk = talk; talk.proposal = proposal
+	for pair: Array in [["dig", dig], ["talk", talk], ["chain", chain], ["order", order], ["proposal", proposal], ["booking", booking], ["ceremony", ceremony], ["cake", cake], ["api", api]]:
+		if C.off(pair[0]):
+			(pair[1] as Node).process_mode = Node.PROCESS_MODE_DISABLED
+			print("[marry_that_mare] %s.gd is changed by %s: that part is switched off (other mods should use the hooks in api.gd)" % [pair[0], C.taken_over[pair[0]]])
 	C.test_tools = DEBUG
-	if DEBUG:
+	if DEBUG and not C.off("settings_ui"):
 		_ui = SETTINGS_UI.new(self)
 		Mods.on_node("res://world/ui/settings_page.gd", _ui.attach)
 	print("[marry_that_mare] loaded")

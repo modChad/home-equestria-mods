@@ -108,6 +108,7 @@ static func _what(token: String, long := true) -> String:
 	return ("a heart necklace: a heart-cut %s in a silver setting that Rarity made for him" if long else "a %s heart necklace") % token
 
 func _wear(mare: Node3D, token: String) -> void:
+	if C.young_node(mare): return
 	if token.begins_with("@"): API.wear_ring(mare, token)
 	else: NECKLACE.wear(mare, token)
 
@@ -168,6 +169,7 @@ func not_ready(mare: Node) -> String:
 
 func propose(mare: Node3D, gem: String) -> void:
 	var id := _id_of(mare)
+	if C.young_node(mare) or not C.adult_ok(id): return   # adults only
 	var handler: Variant = API.proposals.get(id)
 	if handler is Callable and (handler as Callable).is_valid():   # another mod's own proposal for her
 		print("[marry_that_mare] proposal: %s's proposal is handled by another mod" % id)
@@ -296,6 +298,7 @@ func _force_engaged(mare: Node, who := "") -> void:
 
 ## api.gd engage(): another mod's engagement (she proposed, say).
 func engage_from_api(id: String, item_id: String) -> void:
+	if not C.adult_ok(id): return   # adults only
 	var st := C.state()
 	var mare := C.pony(get_tree(), id)
 	_force_engaged(mare, id)
@@ -332,6 +335,7 @@ func _take_necklace() -> String:
 	return ""
 
 func _accepted(mare: Node) -> void:
+	if C.young_node(mare) or not C.adult_ok(_asked_id): _asked_id = ""; return   # adults only
 	var name := _asked_id.replace("_", " ").capitalize()
 	# The necklace leaves Anon's hand and goes round her neck.
 	var taken := _take_necklace()
@@ -349,7 +353,7 @@ func _keep_necklace_on() -> void:
 	var f: Variant = C.state().get("fiancee")
 	if not f is Dictionary or (f as Dictionary).is_empty() or str(f.gem) == "": return
 	var mare := C.pony(get_tree(), str(f.id))
-	if mare == null: return
+	if mare == null or C.young_node(mare): return
 	if str(f.gem).begins_with("@"): API.wear_ring(mare, str(f.gem))
 	elif mare.get_node_or_null("MTMNecklace") == null: NECKLACE.wear(mare, str(f.gem))
 
@@ -424,7 +428,7 @@ func _engaged_in_game() -> String:
 	var bonds: Variant = context.get("player_bonds") if context != null else null
 	if director == null or bonds == null or not director.get("characters") is Dictionary: return ""
 	for id: String in (director.characters as Dictionary).keys():
-		if id != "player" and str(bonds.record_for(id).get("stage", "")) in ["engaged", "married"]: return id
+		if id != "player" and C.adult_ok(id) and str(bonds.record_for(id).get("stage", "")) in ["engaged", "married"]: return id
 	return ""
 
 func _record(text: String, witnesses: Array) -> void:

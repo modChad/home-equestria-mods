@@ -1,4 +1,5 @@
 extends Node3D
+const C := preload("res://mods/marry_that_mare/common.gd")
 ## Marry that Mare: the wedding necklace. A fitted silver chain rides the neck bone; the heart
 ## pendant hangs from its lowest point as a damped pendulum, so it sways as she walks and settles
 ## when she stops. It never swings into her chest (kept on the outside of a plane at the neck).
@@ -24,6 +25,7 @@ var _prev := Vector3.ZERO
 var _ready_sim := false
 
 static func wear(p: Node3D, gem_name: String = "sapphire") -> Node:
+	if C.young_node(p) or C.off("necklace"): return null   # adults only; not while another mod has rewritten it
 	var old := p.get_node_or_null("MTMNecklace")
 	if old: old.queue_free()
 	var n: Node3D = load("res://mods/marry_that_mare/necklace.gd").new()
