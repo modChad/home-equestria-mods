@@ -53,7 +53,20 @@ const PONIES := {
 	"rarity": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.5, "drag": 1.0, "gravity": 0.8}],
 	"rainbow_dash": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.8, "drag": 1.0, "gravity": 0.6}],
 	"pinkie_pie": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.2, "drag": 0.8, "gravity": 0.6}],
-	"applejack": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0, "carry": ["ApplejackTie"]}],
+	"applejack": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0, "carry": ["ApplejackTie", "ApplesackTie"]}],
+	# Background ponies (2026-12-17, user's list: short manes first, plus Flitter and Cloudchaser).
+	# Manes only (their tails stay the game's); Mane Six strip setup, springs as built.
+	"archer": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"dr_caballeron": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"nurse_redheart": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"caramel": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"drwhooves": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"mayor_mare": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"comet_tail": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"pokey_pierce": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"big_mcintosh": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"flitter": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	"cloudchaser": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
 	"fluttershy": [
 		{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0},
 		{"part": "tail_tip", "mesh": "Tail", "bone": "mTail6", "chain": 4, "axis": "out", "stiffness": 1.2, "drag": 0.4, "gravity": 0.0, "tip": true},
@@ -92,14 +105,103 @@ const CHECK := 0.25
 
 var mod: Node
 var enabled := true
+## At most this many ponies' manes move at once (Settings: "Moving manes", default 8): the nearest
+## to the camera. One already moving keeps her place unless another is a metre closer (no flicker).
+var cap := 8
+const CAP_HOLD := 1.0
+var _allowed: Dictionary = {}
+var _rank_timer := 0.0
 var show_debug := false
 ## pony -> row: {pony, built, parts: [{part, spec, attach, chain, spring, mesh, shape, shapes, tris}],
 ## remainders: {rig: mi}, rigs: [rig mesh instances], floor_xf, active, last, size, check, tip}
 var _rows: Dictionary = {}
 
 
+## Every other pony's mane (user, 2026-12-17: "push it out to all the ponies"): the same strip
+## setup as the background ponies above, springs as built. Not the princesses (Flowing Manes').
+const DEFAULT_MANE := [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}]
+const NOT_OURS := ["celeste", "celestia", "princess_celestia", "luna", "princess_luna"]
+
+
 static func wants(pony: Node) -> bool:
-	return PONIES.has(_id(pony))
+	var id := _id(pony)
+	if id.is_empty() or id in NOT_OURS: return false
+	var script: Variant = pony.get_script()
+	if script is Script and str((script as Script).resource_path).contains("/princesses/"): return false
+	return true
+
+
+## Fine-tuning by mane design (2026-12-17, user: "finetuning their manes to their design"). Read
+## from each pony's hair (survey: lock sizes, places and material names) and how she's drawn.
+## Scales of mane_rig.gd's values as in PONIES: stiffness, drag (damping), gravity (air); "limit"
+## (how far the hair may bend), "push" (how hard her moves swing it), "short" (strips shorter than
+## this, m, are 2.5x stiffer: spikes and fringes keep their shape); "pieces": rules per lock (_lock_rule).
+const STYLES := {
+	# Spikes (as Rainbow Dash): stiff, less air, short spikes stiffer still.
+	"spiky": {"stiffness": 1.8, "gravity": 0.6, "short": 0.3},
+	# Swept-back flame cuts (Wonderbolts) and tall crests: firm, a little less air.
+	"swept": {"stiffness": 1.5, "gravity": 0.7, "short": 0.25},
+	# A crest that stands up (mohawk): hardly bends, small bounce.
+	"mohawk": {"stiffness": 2.5, "gravity": 0.5, "limit": 0.6, "push": 0.6},
+	# Combed, styled or set hair (stallions' cuts, updos): firm, shorter swing.
+	"set": {"stiffness": 1.8, "gravity": 0.7, "limit": 0.8, "push": 0.7},
+	# Short neat cuts: a bit firmer than as built.
+	"neat": {"stiffness": 1.4, "gravity": 0.8},
+	# Curls and ringlets (as Rarity): springy coils that keep their shape.
+	"curly": {"stiffness": 1.5, "gravity": 0.8, "short": 0.2, "short_stiff": 2.0},
+	# Very long hair: trails in the air, smaller swing at the tips (no whipping into her neck).
+	"long": {"stiffness": 1.0, "gravity": 1.2, "limit": 0.8},
+	"longish": {"stiffness": 1.0, "gravity": 1.1, "limit": 0.85},
+	# Heavy hair (dreadlocks): swings like weighted rope, less air.
+	"heavy": {"stiffness": 0.9, "drag": 1.1, "gravity": 0.7},
+}
+## Accessories modelled into the mane (by material): a bow flaps at about half the hair's strength;
+## hats, tiaras, headbands and buns stay put.
+const BOW := {"pick": {"material": "bow"}, "stiffness": 2.0, "push": 0.5, "limit": 0.6}
+const STYLE_OF := {
+	"vinyl_scratch": "spiky", "lightning_dust": "spiky", "shimmy_shake": "spiky", "thunderlane": "spiky",
+	"spitfire": "swept", "fleetfoot": "swept", "night_glider": "swept", "surprise": "swept", "soarin": "swept",
+	"flash_sentry": "swept", "noteworthy": "swept", "misty_fly": "swept",
+	"tempest_shadow": "mohawk",
+	"prince_blueblood": "set", "night_light": "set", "ms_harshwhinny": "set", "cloudy_quartz": "set", "blue_bobbin": "set",
+	"shining_armor": "neat", "igneous_rock": "neat", "double_diamond": "neat", "sunburst": "neat", "silver_spoon": "neat",
+	"coco_pommel": "curly", "stellar_flare": "curly", "diamond_tiara": "curly", "suri_polomare": "curly", "sweetie_drops": "curly",
+	"clear_sky": "long", "lighthoof": "long", "lily_lace": "long", "vapor_trail": "long",
+	"banana_fluff": "longish", "coloratura": "longish", "marble_pie": "longish", "wild_fire": "longish",
+	"saffron_masala": "longish", "sugar_belle": "longish", "king_sombra": "longish", "daring_do": "longish",
+	"tree_hugger": "heavy",
+}
+const PIECES_OF := {
+	"apple_bloom": [BOW], "flitter": [BOW],
+	"daring_do": [{"pick": {"material": "daringhat"}, "keep": true}],
+	"diamond_tiara": [{"pick": {"material": "dmn"}, "keep": true}],
+	"tree_hugger": [{"pick": {"material": "band"}, "keep": true}],
+	"coco_pommel": [{"pick": {"material": "clip"}, "keep": true}],
+	"stellar_flare": [{"pick": {"material": "clip"}, "keep": true}],
+	# Buns: the compact lock on top (hair_h), and the little bits round it.
+	"moon_dancer": [{"pick": {"material_is": "hair_h"}, "keep": true}, {"pick": {"size_max": 0.08}, "keep": true}],
+	"raven_inkwell": [{"pick": {"material_is": "hair_h"}, "keep": true}, {"pick": {"size_max": 0.08}, "keep": true}],
+	# Suri's curled updo (the small locks high at the back): firm.
+	"suri_polomare": [{"pick": {"up_min": 0.2, "front_max": -0.1, "size_max": 0.3}, "stiffness": 2.0, "push": 0.6}],
+}
+
+
+static func _specs(pony: Node) -> Array:
+	return specs_for_id(_id(pony))
+
+
+static func specs_for_id(id: String) -> Array:
+	if PONIES.has(id):
+		if not PIECES_OF.has(id): return PONIES[id]
+		var own: Array = (PONIES[id] as Array).duplicate(true)
+		(own[0] as Dictionary).pieces = PIECES_OF[id]
+		return own
+	if not STYLE_OF.has(id) and not PIECES_OF.has(id): return DEFAULT_MANE
+	var spec: Dictionary = (DEFAULT_MANE[0] as Dictionary).duplicate()
+	spec.merge(STYLES.get(STYLE_OF.get(id, ""), {}), true)
+	if PIECES_OF.has(id): spec.pieces = PIECES_OF[id]
+	spec.style = STYLE_OF.get(id, "default")
+	return [spec]
 
 
 static func _id(pony: Node) -> String:
@@ -112,11 +214,132 @@ func track(pony: Node3D) -> void:
 	if _rows.has(pony) or not wants(pony): return
 	_rows[pony] = {"pony": pony, "built": false, "parts": [], "remainders": {}, "rigs": [], "active": false,
 		"last": Vector3.INF, "size": 1.0, "check": 0.0, "tip": 0.0}
+	# Worn hats arrive and leave as children of her pivot (pony_fitted_accessories.gd): look again
+	# only then (2026-12-17, user: a check on put on / take off, not on a timer).
+	var pivot: Variant = pony.get("pivot")
+	if pivot is Node:
+		var on_wear := _on_wear.bind(pony)
+		_rows[pony].wear_signal = on_wear
+		(pivot as Node).child_entered_tree.connect(on_wear)
+		(pivot as Node).child_exiting_tree.connect(on_wear)
 
 
 func forget(pony: Node) -> void:
-	if _rows.has(pony): _drop(_rows[pony])
+	if _rows.has(pony):
+		_drop(_rows[pony])
+		var on_wear: Variant = _rows[pony].get("wear_signal")
+		var pivot: Variant = pony.get("pivot") if is_instance_valid(pony) else null
+		if on_wear is Callable and pivot is Node and is_instance_valid(pivot):
+			if (pivot as Node).child_entered_tree.is_connected(on_wear): (pivot as Node).child_entered_tree.disconnect(on_wear)
+			if (pivot as Node).child_exiting_tree.is_connected(on_wear): (pivot as Node).child_exiting_tree.disconnect(on_wear)
 	_rows.erase(pony)
+
+
+# ---------------------------------------------------------------- hats
+
+## Headwear the wardrobe puts on (pony_wardrobe.gd HEADWEAR), as "Wear_<kind>" under her pivot.
+const HEADWEAR := ["beanie", "sunhat", "cowpony-hat", "detective-hat", "nurse-cap", "wizard_hat", "goggles", "headphones"]
+## Room round a hat (m) in which hair counts as under it.
+const HAT_MARGIN := 0.015
+
+
+## Something joined or left her pivot: look at her hats again once the game has named it (next frame).
+func _on_wear(_node: Node, pony: Node3D) -> void:
+	# Leaving the tree as she despawns: nothing to look at (2026-12-17: the deferred call then met a
+	# freed pony, 66 errors in one session).
+	if not is_instance_valid(pony) or pony.is_queued_for_deletion() or not pony.is_inside_tree(): return
+	if not _rows.has(pony) or bool(_rows[pony].get("hat_pending", false)): return
+	_rows[pony].hat_pending = true
+	_refresh_hats_later.call_deferred(pony.get_instance_id())
+
+
+## The deferred half of _on_wear, by instance id: she may be gone by the next frame.
+func _refresh_hats_later(id: int) -> void:
+	var pony: Variant = instance_from_id(id)
+	if pony == null or not is_instance_valid(pony): return
+	_refresh_hats(pony as Node3D)
+
+
+## The hair under her hats holds still: each strip's joints inside a hat (and those above them on the
+## strip) stay as modelled, so hair under a hat doesn't move and a strand hanging out from under the
+## brim moves only from there down. The hat itself is the game's and never moves.
+func _refresh_hats(pony: Node3D) -> void:
+	if not _rows.has(pony) or not is_instance_valid(pony): return
+	var row: Dictionary = _rows[pony]
+	row.hat_pending = false
+	if not bool(row.built): return
+	var boxes := _hat_boxes(pony)
+	for p: Dictionary in row.parts:
+		if not p.has("strips"): continue
+		for s: Dictionary in (p.rig as Object).get("strips"):
+			var jh: Array = s.get("jh", [])
+			var hold := 0
+			for k in range(1, jh.size()):
+				for box: AABB in boxes:
+					if box.has_point(jh[k]): hold = k; break
+			s.hold = hold
+
+
+## Her hats as boxes in her head bone's space: Applejack's and Braeburn's own (identity accessories
+## ending in "Hat", unless a worn hat covers it) and any headwear she wears.
+func _hat_boxes(pony: Node3D) -> Array:
+	var sk: Variant = pony.get("hair_skeleton")
+	if not sk is Skeleton3D: return []
+	var hb := (sk as Skeleton3D).find_bone("mHead")
+	if hb < 0: return []
+	var to_head := ((sk as Skeleton3D).global_transform * (sk as Skeleton3D).get_bone_global_pose(hb)).affine_inverse()
+	var meshes: Array = []
+	var identity: Variant = pony.get("identity")
+	var hair: Variant = pony.get("hair")
+	if identity != null and hair is Node and not bool(pony.get_meta("wardrobe_covers_hat", false)):
+		for name: Variant in identity.get("accessories"):
+			if not str(name).ends_with("Hat"): continue
+			var mi := (hair as Node).find_child(str(name), true, false) as MeshInstance3D
+			if mi == null and sk is Node: mi = (sk as Node).find_child(str(name), true, false) as MeshInstance3D
+			if mi != null: meshes.append(mi)
+	var pivot: Variant = pony.get("pivot")
+	if pivot is Node:
+		for child: Node in (pivot as Node).get_children():
+			if not child is MeshInstance3D or child.is_queued_for_deletion(): continue
+			var nm := String(child.name)
+			for kind: String in HEADWEAR:
+				if nm.begins_with("Wear_" + kind): meshes.append(child); break
+	var boxes: Array = []
+	for mi: MeshInstance3D in meshes:
+		var box := _mesh_box(mi, to_head)
+		if box.size != Vector3.ZERO: boxes.append(box.grow(HAT_MARGIN))
+	return boxes
+
+
+## A mesh's vertices where they are now (skinned: by each vertex's heaviest bone), in `to` space.
+static func _mesh_box(mi: MeshInstance3D, to: Transform3D) -> AABB:
+	if mi.mesh == null: return AABB()
+	var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D if mi.skin != null else null
+	var mats: Array[Transform3D] = []
+	if skel != null:
+		for i in mi.skin.get_bind_count():
+			var bone := mi.skin.get_bind_bone(i)
+			if bone < 0: bone = skel.find_bone(str(mi.skin.get_bind_name(i)))
+			mats.append(to * skel.global_transform * (skel.get_bone_global_pose(bone) if bone >= 0 else Transform3D()) * mi.skin.get_bind_pose(i))
+	var flat := to * mi.global_transform
+	var lo := Vector3(INF, INF, INF); var hi := -lo
+	for si in mi.mesh.get_surface_count():
+		var a := mi.mesh.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var b: Variant = a[Mesh.ARRAY_BONES]; var w: Variant = a[Mesh.ARRAY_WEIGHTS]
+		var per := (b as PackedInt32Array).size() / maxi(v.size(), 1) if b is PackedInt32Array and not mats.is_empty() else 0
+		for i in v.size():
+			var q: Vector3
+			if per > 0:
+				var best := 0; var bw := -1.0
+				for k in per:
+					if (w as PackedFloat32Array)[i * per + k] > bw: bw = (w as PackedFloat32Array)[i * per + k]; best = (b as PackedInt32Array)[i * per + k]
+				q = mats[clampi(best, 0, mats.size() - 1)] * v[i]
+			else:
+				q = flat * v[i]
+			lo = lo.min(q); hi = hi.max(q)
+	if not lo.is_finite(): return AABB()
+	return AABB(lo, hi - lo)
 
 
 func drop_all() -> void:
@@ -156,17 +379,21 @@ func tune(which: String, stiffness: float, drag: float, gravity: float) -> int:
 
 
 func info(pony: Node) -> String:
-	if not _rows.has(pony): return "no chains for her (only %s so far)" % ", ".join(PONIES.keys())
+	if not _rows.has(pony): return "no hair chains for her (the princesses' hair is Flowing Manes')"
 	var row: Dictionary = _rows[pony]
 	if not bool(row.built): return "chains not built yet"
 	var bits: Array = []
 	for p: Dictionary in row.parts:
 		var off: Array = p.get("off", [])
 		bits.append("%s (%s%d joints, %d tris%s)" % [p.part, ("%d strips x " % int(p.strips)) if p.has("strips") else "", int(p.spec.chain), int(p.tris), ("; no " + "/".join(off)) if not off.is_empty() else ""])
-	return "%s; %s" % ["active" if bool(row.active) else "inactive (far, hair LOD, or switched off)", ", ".join(bits)]
+	return "%s; %s" % ["active" if bool(row.active) else ("inactive (over the moving-manes limit of %d)" % cap if enabled and _near(pony) and not _allowed.has(pony) else "inactive (far, hair LOD, or switched off)"), ", ".join(bits)]
 
 
 func _process(delta: float) -> void:
+	_rank_timer -= delta
+	if _rank_timer <= 0.0:
+		_rank_timer = CHECK
+		_rank()
 	for pony: Variant in _rows.keys():
 		if not is_instance_valid(pony): _rows.erase(pony); continue
 		var row: Dictionary = _rows[pony]
@@ -182,14 +409,32 @@ func _process(delta: float) -> void:
 ## keep the game's merged hair hidden while on (its LOD pass can show it again).
 func _update(row: Dictionary) -> void:
 	var pony: Node3D = row.pony
-	var want := enabled and _near(pony)
+	if bool(row.get("none", false)): return
+	var want := enabled and _near(pony) and _allowed.has(pony)
 	if want and not bool(row.built):
 		if not _build(row): return
+		if bool(row.get("none", false)): return
 	if want and not bool(row.active): _activate(row)
 	elif not want and bool(row.active): _deactivate(row)
 	if bool(row.active):
 		_hide_game_hair(row)
 		if USE_COLLISIONS: _floor(row)
+
+
+## Which ponies may have moving manes now: those near enough, nearest to the camera first, up to cap.
+func _rank() -> void:
+	_allowed.clear()
+	if not enabled: return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var from := cam.global_position if cam != null else Vector3.ZERO
+	var list: Array = []
+	for pony: Variant in _rows.keys():
+		if not is_instance_valid(pony) or bool(_rows[pony].get("none", false)) or not _near(pony as Node3D): continue
+		var d := (pony as Node3D).global_position.distance_to(from) if cam != null else 0.0
+		if bool(_rows[pony].active): d -= CAP_HOLD
+		list.append([d, pony])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for i in mini(cap, list.size()): _allowed[list[i][1]] = true
 
 
 func _near(pony: Node3D) -> bool:
@@ -210,7 +455,7 @@ func _build(row: Dictionary) -> bool:
 	if not sk is Skeleton3D or not hair is Node or identity == null: return false
 	var prefix := str(identity.get("hair_prefix"))
 	var by_mesh := {}
-	for spec: Dictionary in PONIES[_id(pony)]:
+	for spec: Dictionary in _specs(pony):
 		var key := str(spec.mesh)
 		if not by_mesh.has(key): by_mesh[key] = []
 		(by_mesh[key] as Array).append(spec)
@@ -219,9 +464,18 @@ func _build(row: Dictionary) -> bool:
 		if rig == null or rig.mesh == null or rig.skin == null: continue
 		_split(row, rig, sk, by_mesh[key])
 	row.built = true
+	# No mane we can move (no "<prefix>DevkitMane" rig mesh, or none of it on head/neck/chest): leave
+	# her hair to the game entirely, never hide it.
+	if (row.parts as Array).is_empty():
+		row.none = true
+		for rig: Variant in row.remainders:
+			if is_instance_valid(row.remainders[rig]): (row.remainders[rig] as Node).queue_free()
+		row.remainders = {}; row.rigs = []
+		return true
 	row.size = _size(pony)
 	if USE_COLLISIONS: _make_colliders(row)
 	for p: Dictionary in row.parts: _spring_to_size(p, float(row.size))
+	_refresh_hats(pony)
 	_deactivate(row)
 	return true
 
@@ -347,7 +601,11 @@ func _split(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, specs: Array) 
 	rest_mi.transform = rig.transform
 	rest_mi.mesh = remainder
 	rest_mi.skin = rig.skin
-	rest_mi.skeleton = rest_mi.get_path_to(rig.get_node(rig.skeleton))
+	# A hidden rig mesh lets go of its skeleton (hybrid_mare.gd parks it under meta parked_skeleton
+	# until it shows again): read it the game's way, else her hair skeleton (2026-12-17, log: Octavia
+	# and 12 others built while parked got a remainder with no skeleton).
+	var rig_sk := rig.get_node_or_null(rig.get_meta(&"parked_skeleton", rig.skeleton)) as Skeleton3D
+	rest_mi.skeleton = rest_mi.get_path_to(rig_sk if rig_sk != null else sk)
 	rest_mi.visible = false
 	row.remainders[rig] = rest_mi
 	(row.rigs as Array).append(rig)
@@ -626,6 +884,9 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 				if not bool(sf.acc): tmin = minf(tmin, c.x); tmax = maxf(tmax, c.x)
 			info.append(m)
 		if not is_finite(tmin): continue
+		# Where this lock sits on her head and how big it is, for the pony's per-part rules (2026-12-17).
+		var linfo := _lock_info(surfs, sk, ids)
+		var lrule := _lock_rule(spec, linfo)
 		var k_strips := clampi(roundi((tmax - tmin) * total / STRIP_EVERY), 1, 4)
 		var span := maxf(tmax - tmin, 0.0001)
 		# Each strip's vertices (nearest strip), its root (the tenth nearest the crest line) and joints.
@@ -679,7 +940,11 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 				var dvec := (joints[j + 1] - joints[j]) if j < n - 1 else (joints[j] - joints[j - 1])
 				dirs.append(dvec.normalized() if dvec.length() > 0.0001 else Vector3.DOWN)
 			var strip := {"bones": bones, "b0": int(bl[0]), "b1": int(bl[1]), "f": float(bl[2]), "rest_root": Transform3D(Basis.IDENTITY, root),
-				"build_inv": blend.affine_inverse(), "offsets": offsets, "dirs": dirs, "root": root, "far": far, "joints": joints}
+				"build_inv": blend.affine_inverse(), "offsets": offsets, "dirs": dirs, "root": root, "far": far, "joints": joints,
+				"lock": li, "info": linfo, "keep": bool(lrule.keep), "stiff": float(lrule.stiff), "limit": float(lrule.limit), "push": float(lrule.push),
+				"jh": joints.map(func(j: Vector3) -> Vector3: return head_pose.affine_inverse() * j), "hold": 0}
+			# Short strands (spikes, a fringe, curls) keep their shape: stiffer (spec "short", m of hair).
+			if spec.has("short") and far < float(spec.short): strip.stiff = maxf(float(strip.stiff), float(spec.get("short_stiff", 2.5)))
 			strips_here.append(strip)
 			strip_list.append(strip)
 		# A strip with (almost) no hair of its own borrows its neighbour's chain.
@@ -762,6 +1027,55 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 	mover.call("setup", sk, strip_list)
 	mskel.visible = false
 	return {"part": str(spec.part), "spec": spec.duplicate(), "attach": mskel, "chain": mskel, "spring": mover, "rig": mover, "mesh": mi, "shape": null, "tris": tris_total, "joints": [], "strips": strip_list.size()}
+
+
+## A lock's place and size (hair-skeleton space, metres): centre above her head bone ("up"), in front
+## of it ("front"), to the side ("side"); its height, its size (box diagonal), triangles, materials.
+static func _lock_info(surfs: Array, sk: Skeleton3D, ids: Array[int]) -> Dictionary:
+	var head := sk.get_bone_global_pose(ids[2]).origin
+	var chest := sk.get_bone_global_pose(ids[0]).origin
+	var fwd := signf(head.z - chest.z) if absf(head.z - chest.z) > 0.001 else 1.0
+	var c := Vector3.ZERO; var n := 0; var lo := Vector3(INF, INF, INF); var hi := -lo
+	var tris := 0; var mats := []
+	for sf: Dictionary in surfs:
+		if bool(sf.acc): continue
+		var pos: PackedVector3Array = sf.pos
+		for i: int in sf.used: c += pos[i]; n += 1; lo = lo.min(pos[i]); hi = hi.max(pos[i])
+		tris += (sf.tris as PackedInt32Array).size() / 3
+		var m: Material = sf.material
+		if m != null: mats.append(m.resource_name.to_lower())
+	if n == 0: return {"up": 0.0, "front": 0.0, "side": 0.0, "height": 0.0, "size": 0.0, "tris": 0, "mats": mats}
+	c /= float(n)
+	return {"up": c.y - head.y, "front": (c.z - head.z) * fwd, "side": c.x - head.x, "height": hi.y - lo.y,
+		"size": (hi - lo).length(), "tris": tris, "mats": mats}
+
+
+## The pony's rule for one lock (spec "pieces": the first whose "pick" all match). A pick may hold
+## up_min/up_max, front_min/front_max, size_min/size_max, tris_min/tris_max (lock info), and
+## "material" (part of a material's name) or "material_is" (a material's whole name). A rule: "keep" (stays put on her head: a bun, a hat), or
+## scales "stiffness", "limit" (how far it may bend), "push" (how hard her moves swing it).
+## Spec "limit"/"push" scale every lock.
+static func _lock_rule(spec: Dictionary, info: Dictionary) -> Dictionary:
+	var out := {"keep": false, "stiff": 1.0, "limit": float(spec.get("limit", 1.0)), "push": float(spec.get("push", 1.0))}
+	for rule: Dictionary in spec.get("pieces", []):
+		var pick: Dictionary = rule.get("pick", {})
+		var ok := true
+		for key in ["up", "front", "size", "tris", "side"]:
+			if pick.has(key + "_min") and float(info[key]) < float(pick[key + "_min"]): ok = false
+			if pick.has(key + "_max") and float(info[key]) > float(pick[key + "_max"]): ok = false
+		if pick.has("material"):
+			var hit := false
+			for m: String in info.mats: if m.contains(str(pick.material).to_lower()): hit = true
+			ok = ok and hit
+		if pick.has("material_is"):
+			ok = ok and (str(pick.material_is).to_lower() in info.mats)
+		if not ok: continue
+		out.keep = bool(rule.get("keep", false))
+		out.stiff = float(rule.get("stiffness", 1.0))
+		out.limit = float(out.limit) * float(rule.get("limit", 1.0))
+		out.push = float(out.push) * float(rule.get("push", 1.0))
+		break
+	return out
 
 
 ## Where along her neck crest a point grows: Vector3(t 0 chest .. 1 top of head, distance, 0).

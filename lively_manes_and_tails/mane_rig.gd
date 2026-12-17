@@ -15,24 +15,27 @@ extends SkeletonModifier3D
 ## the game's physics frames (as the tail layer is).
 
 ## Per joint along a strip (1 = the first that moves; the root stretch stays put): spring (1/s²),
-## damping (1/s), limit (degrees).
-const STIFF := [0.0, 52.0, 37.0, 27.0, 20.0, 15.0, 12.0]
-const DAMP := [0.0, 5.5, 5.0, 4.5, 4.0, 3.5, 3.5]
-const LIMIT := [0.0, 30.0, 35.0, 40.0, 40.0, 40.0, 40.0]
+## damping (1/s), limit (degrees). 2026-12-17 (user: subtle movement; matched to Milky Way's
+## mane_springs.gd): the first joint at her scalp is stiff and turns at most 8°, the rest together
+## at most ~66° root to tip (was 30/35/40/40°: the bends stacked and the ends whipped).
+const STIFF := [0.0, 80.0, 52.0, 37.0, 27.0, 20.0, 16.0]
+const DAMP := [0.0, 6.5, 5.5, 5.0, 4.5, 4.5, 4.5]
+const LIMIT := [0.0, 8.0, 18.0, 20.0, 20.0, 20.0, 20.0]
 ## How hard each push turns the hair (tuned headless and in renders).
 const LINEAR := 1.2      # her neck's acceleration, m/s² -> rad/s² per m of hair
 const WIND := 4.0        # air: speed² -> rad/s²
 const SPIN := 0.8        # her neck's angular acceleration
 ## Stride bob (m of up and down at the neck): walking/trotting and galloping, at 2.6 Hz.
-const BOB_TROT := 0.03
+const BOB_TROT := 0.015
 const BOB_GALLOP := 0.008
 const BOB_HZ := 2.6
+## (Halved 2026-12-17 for subtler movement: bob 3 → 1.5 cm, rock 7/4 → 3.5/2.5°, sway 4 → 2°.)
 ## Stride rock (degrees): her neck rocks with each stride (as the tail's trot pitches the dock); the
 ## hair, hanging, only swings when its roots rock, not when they move straight up and down. Pitch
 ## (fore and aft) at the stride rate, a sway side to side at half of it.
-const ROCK_TROT := 7.0
-const ROCK_GALLOP := 4.0
-const SWAY_TROT := 4.0
+const ROCK_TROT := 3.5
+const ROCK_GALLOP := 2.5
+const SWAY_TROT := 2.0
 const SUBSTEP := 1.0 / 240.0
 ## A jump faster than this (m/s) is a teleport: start again.
 const JUMP := 25.0
@@ -99,6 +102,15 @@ func _process_modification_with_delta(delta: float) -> void:
 		var bones: PackedInt32Array = s.bones
 		var anchor := _anchor(s)
 		sk.set_bone_pose(bones[0], anchor)
+		# A kept piece (a bun, a hat) stays as modelled on her head (2026-12-17).
+		if bool(s.get("keep", false)):
+			for k in range(1, bones.size()): sk.set_bone_pose_rotation(bones[k], Quaternion.IDENTITY)
+			continue
+		# This strip's own scales (chains.gd pieces rules): stiffness (damping keeps its ratio),
+		# how far it may bend, how hard her moves push it.
+		var ks := float(s.get("stiff", 1.0)); var ls := float(s.get("limit", 1.0)); var ps := float(s.get("push", 1.0))
+		# Joints under a hat (chains.gd _refresh_hats) hold still; the first below the brim swings half as far.
+		var hold := int(s.get("hold", 0))
 		var world := to_world * anchor
 		var pos := world.origin / size
 		var rot := world.basis.get_rotation_quaternion()
@@ -133,21 +145,27 @@ func _process_modification_with_delta(delta: float) -> void:
 		for step in steps:
 			var parent_rot := rot
 			for k in range(1, bones.size()):
+				if k <= hold:
+					theta[k] = Vector3.ZERO; omega[k] = Vector3.ZERO
+					continue
 				var local_q := _q(theta[k])
 				var bone_rot := parent_rot * local_q
 				var u: Vector3 = (bone_rot * (dirs[k] as Vector3)).normalized()
-				var length: float = maxf((offsets[mini(k + 1, bones.size() - 1)] as Vector3).length(), 0.02)
+				# The strip's hair length (as Milky Way's per-bone hair length), not the joint's own
+				# segment: short manes have 3 cm segments and were pushed far harder (2026-12-17).
+				var length: float = clampf(float(s.get("far", 0.2)), 0.04, 0.4)
 				var a := Vector3.ZERO
 				a += LINEAR * u.cross(-acc) / maxf(length, 0.03) * 0.1
 				a += WIND * wind_scale * u.cross(-vel * vel.length()) * 0.1
 				a += -SPIN * (spin_acc + rock_acc)
+				a *= ps
 				var a_local := parent_rot.inverse() * a
-				var kk := float(STIFF[mini(k, STIFF.size() - 1)]) * stiff_scale
-				var cc := float(DAMP[mini(k, DAMP.size() - 1)]) * damp_scale
+				var kk := float(STIFF[mini(k, STIFF.size() - 1)]) * stiff_scale * ks
+				var cc := float(DAMP[mini(k, DAMP.size() - 1)]) * damp_scale * sqrt(ks)
 				a_local += -kk * (theta[k] as Vector3) - cc * (omega[k] as Vector3)
 				omega[k] = (omega[k] as Vector3) + a_local * h
 				var th: Vector3 = (theta[k] as Vector3) + (omega[k] as Vector3) * h
-				var lim := deg_to_rad(float(LIMIT[mini(k, LIMIT.size() - 1)]))
+				var lim := deg_to_rad(float(LIMIT[mini(k, LIMIT.size() - 1)]) * ls * (0.5 if hold > 0 and k == hold + 1 else 1.0))
 				if th.length() > lim:
 					th = th.normalized() * lim
 					omega[k] = (omega[k] as Vector3) * 0.5

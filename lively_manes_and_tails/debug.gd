@@ -15,7 +15,7 @@ extends Node
 ##   mane show on / mane show off   pink dots at each chain joint (mane hide = off)
 ##   mane tune mane|tail <stiffness> <drag> <gravity>   tries spring values live (not saved)
 ## Forced motions play whatever her mood or posture; the floor and body guards still apply.
-## Only the Mane Six have Lively Manes and Tails in this version.
+## Every pony's tail (not the princesses': Flowing Manes); manes for those in chains.gd PONIES.
 ##
 ## Hooks the console the way Idle Life Debug does: a few frames after the console's input line
 ## appears it takes over whatever answers the line (the console, or mods that hooked it first) and
@@ -23,7 +23,7 @@ extends Node
 
 const CONSOLE := "res://world/debug/command_console.gd"
 const MOTIONS := preload("res://mods/lively_manes_and_tails/motions.gd")
-const HELP := "tail list | tail <motion> [pony] | tail all [pony] | tail stop [pony] — play a Lively Manes and Tails motion on the pony you're looking at (or a named one; Mane Six only)\ntail perf [seconds] — measure what Lively Manes and Tails costs | tail off / tail on — stop all tails / let them move (not saved) | tail seat lay|curl|off — her tail when sitting or lying\nmane info|reset [pony] | mane on|off | mane show on|off | mane tune mane|tail <stiffness> <drag> <gravity> — hair chains (manes and tail tips)"
+const HELP := "tail list | tail <motion> [pony] | tail all [pony] | tail stop [pony] — play a Lively Manes and Tails motion on the pony you're looking at (or a named one)\ntail perf [seconds] — measure what Lively Manes and Tails costs | tail off / tail on — stop all tails / let them move (not saved) | tail seat lay|curl|off — her tail when sitting or lying\nmane info|reset [pony] | mane on|off | mane show on|off | mane tune mane|tail <stiffness> <drag> <gravity> — hair chains (manes and tail tips)"
 const AFTER := 10
 const LOOK_RANGE := 25.0
 const LOOK_ANGLE := 12.0
@@ -157,7 +157,7 @@ func run(console: Node, line: String) -> String:
 	if pony == null:
 		return ("No pony called \"%s\" in the world." % who) if not who.is_empty() else "No pony in front of you: look at one, or name her (tail %s applejack)." % what
 	var name := _name(pony)
-	if not bool(mod.call("is_mane_six", pony)): return "%s isn't one of the Mane Six: Lively Manes and Tails only moves their tails for now." % name
+	if not bool(mod.call("tracked", pony)): return "%s's tail isn't Lively Manes and Tails' (the princesses' belong to Flowing Manes)." % name
 	if not pony in (mod.call("ponies") as Array): return "%s's tail isn't ready yet." % name
 	if what == "stop":
 		var was := _runs.has(pony)

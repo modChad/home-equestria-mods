@@ -1,11 +1,11 @@
 # Lively Manes and Tails
 
-- **Version:** 1.0.0
+- **Version:** 2.0.0
 - **By:** modChad
-- **Made for:** Home: Equestria 0.3.1-maredev
+- **Made for:** Home: Equestria 0.3.3.2-maredev
 - **Works on:** desktop (VR attempted, not tested)
 
-The Mane Six's tails bend, wag, lash, tuck and flick like the show's, instead of swinging as one stiff piece, and their manes bounce, swing and stream behind them as they move. Only the top of the tail (the dock) is moved like muscle; the rest is hair that it throws around, so the hair lags, whips and settles.
+Every pony's tail bends, wags, lashes, tucks and flicks like the show's, instead of swinging as one stiff piece, and every pony's mane bounces, swings and streams behind her as she moves, tuned to how her mane is drawn. Only the top of the tail (the dock) is moved like muscle; the rest is hair that it throws around, so the hair lags, whips and settles.
 
 ## What it changes
 
@@ -14,16 +14,20 @@ The Mane Six's tails bend, wag, lash, tuck and flick like the show's, instead of
 - **Movement:** the tail bobs with her stride when walking and trotting, and streams out behind her, nearly level, at a gallop.
 - **Standing about:** a lazy sway now and then, and a rare flick of the tip. Sitting or lying down, only a small sway.
 - **Sitting and lying:** her tail rests on the floor, bed, couch or spa table instead of going through it, laid out behind her or curled round to one side (your choice). Past the end of a couch, bed or table it drapes down over the edge. Asleep, it twitches now and then.
-- **Manes:** each of the Mane Six's manes bounces with her stride, swings the other way when she turns and streams back at a gallop; the bangs move too, and Applejack's mane tie moves with its lock. Fluttershy's long tail end also bends and evens out at a gallop. Switch: **Manes and tail tips**.
+- **Manes:** every pony's mane bounces gently with her stride, swings the other way when she turns and streams back at a gallop; the bangs move too, and Applejack's mane tie moves with its lock. Fluttershy's long tail end also bends and evens out at a gallop. Switch: **Manes and tail tips**.
+- **Each mane to its design:** spikes (Vinyl Scratch, Lightning Dust) keep their shape, swept-back cuts (the Wonderbolts) stay firm, Tempest Shadow's mohawk hardly bends, set and combed hair swings less, curls (Coco Pommel, Diamond Tiara, Bon Bon) spring like coils, very long hair (Clear Sky, Vapor Trail) trails behind, and Tree Hugger's dreadlocks swing heavy.
+- **Bows, hats and buns:** bows in the mane (Apple Bloom, Flitter) flap at about half the hair's strength. Daring Do's hat, Diamond Tiara's tiara, Tree Hugger's headband, Coco Pommel's and Stellar Flare's clip and Moon Dancer's and Raven Inkwell's buns stay put.
+- **Under a hat:** hair under a hat holds still and only what hangs below the brim moves, so it never pokes through: Applejack's and Braeburn's hats, Nurse Redheart's cap, and any hat, beanie, goggles or headphones a pony puts on (checked only when one goes on or comes off).
+- **Moving hair limit:** only the nearest ponies' manes and tails move (8 by default); the rest keep the game's own. Setting: **Moving hair**.
 - Kept out of the ground and her hind legs. Nothing moves while she's carried, ridden, flying, asleep or far away.
 
 ## Settings
 
-**Settings → More → Lively Manes and Tails:** sitting and lying (laid out, curled or off), strength, on/off for feelings, excitement, movement, idle sway and tip flicks, and on/off for each of the Mane Six.
+**Settings → More → Lively Manes and Tails:** sitting and lying (laid out, curled or off), strength, how many ponies' hair moves at once (**Moving hair**, 1 to 24, default 8; fewer is faster), on/off for feelings, excitement, movement, idle sway and tip flicks, manes and tail tips, and on/off for each of the Mane Six.
 
 ## Install
 
-Put `lively-manes-and-tails-v1.0.0.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
+Put `lively-manes-and-tails-v2.0.0.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
 
 ## Debug command
 
@@ -41,7 +45,8 @@ In the debug console (`) or Settings → Debug's command line:
 
 ## Things to know
 
-- Only the Mane Six are changed. Celestia's and Luna's tails belong to Flowing Manes. No game file is replaced.
+- Every pony is changed except Celestia and Luna, whose hair belongs to Flowing Manes. Ponies added by other mods get the default mane and tail if they're built like the game's ponies. No game file is replaced.
+- Manes don't collide: a long lock can pass through a horn or the neck on a hard turn.
 - Idle Life's own tail swish still happens; during a Lively Manes and Tails motion it just doesn't show.
 
 ## Credits
@@ -50,6 +55,7 @@ In the debug console (`) or Settings → Debug's command line:
 
 ## Changes
 
+- **2.0.0:** every pony's mane and tail, not just the Mane Six's. Subtler mane springs. Each mane tuned to its design (spikes, curls, long hair, mohawk, dreadlocks), bows that flap softly, and hats, tiaras, headbands and buns that stay put. Hair under a hat (worn or her own) holds still. **Moving hair** setting: only the nearest ponies' hair moves. Fixed Applejack's mane tie after the game renamed her, and a mane left behind when the game had unhooked it from its skeleton.
 - **1.0.0:** first release. All the Mane Six's manes and tails; fixed a blocky far-away mane sometimes showing under the moving one; `mane show on|off`.
 - **0.2.2:** all the Mane Six's manes move like their tails: each mane is split into strips along the neck, bending from where the hair grows, with their own springs (a bounce with each stride, a whip on turns, streaming back at a gallop; limited so a lock can't fold over). Bangs move too. Applejack's mane tie moves with its lock.
 - **0.2.1:** each lock of mane gets its own chain (her mane no longer gets pushed out of shape standing still); the tail tip's floor no longer lands on her own body.

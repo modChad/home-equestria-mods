@@ -18,9 +18,10 @@ const ON_OFF := [[false, "Off"], [true, "On"]]
 const SEATED := [["off", "Off"], ["lay", "Laid out"], ["curl", "Curled"]]
 const PONIES := [["twilight_sparkle", "Twilight Sparkle"], ["rainbow_dash", "Rainbow Dash"], ["rarity", "Rarity"],
 	["pinkie_pie", "Pinkie Pie"], ["fluttershy", "Fluttershy"], ["applejack", "Applejack"]]
-## key, label, caption, min, max, step (shown as percent)
+## key, label, caption, min, max, step, shown as ("percent" or "count")
 const SLIDERS := [
-	["strength", "Strength", "How far the tails move", 0.0, 1.5, 0.05],
+	["strength", "Strength", "How far the tails move", 0.0, 1.5, 0.05, "percent"],
+	["mane_cap", "Moving hair", "How many ponies' manes and tails move at once (the nearest ones). Fewer is faster", 1, 24, 1, "count"],
 ]
 
 var host: Node
@@ -163,7 +164,7 @@ func _build(page: Node, list: VBoxContainer) -> Dictionary:
 	var built := {"root": root, "pills": {}, "sliders": {}}
 	for slider: Array in SLIDERS: _slider(page, root, built, slider)
 	_pills(page, root, built, "seated", "Sitting and lying", "Keeps her tail on top of the floor, bed or table: laid out behind her, or curled round to one side", SEATED)
-	_pills(page, root, built, "manes", "Manes and tail tips", "Hair that swings and bobs as she moves (Fluttershy so far; inspired by Anon's Queen Chrysalis mod)", ON_OFF)
+	_pills(page, root, built, "manes", "Manes and tail tips", "Manes that sway with her stride and turns (every pony; inspired by Anon's Queen Chrysalis mod)", ON_OFF)
 	_pills(page, root, built, "moods", "Feelings", "Wag when happy, lash when cross, tuck when shy or sad, jolt when surprised", ON_OFF)
 	_pills(page, root, built, "excitement", "Excitement", "Tail raised with a fast wag while she's excited", ON_OFF)
 	_pills(page, root, built, "movement", "Walking and trotting", "The tail bobs with her stride, and streams out behind her at a gallop", ON_OFF)
@@ -174,7 +175,7 @@ func _build(page: Node, list: VBoxContainer) -> Dictionary:
 	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	reset.icon = ICON.texture("sparkle", fs)
-	if page.has_method("_note"): page.call("_note", root, "Changes show at once. Saved for you on this computer, for every world. Only the Mane Six for now; Celestia and Luna are Flowing Manes'.")
+	if page.has_method("_note"): page.call("_note", root, "Changes show at once. Saved for you on this computer, for every world. Every pony's mane and tail. Celestia and Luna are Flowing Manes'.")
 	return built
 
 
@@ -227,9 +228,11 @@ func _slider(page: Node, parent: Control, built: Dictionary, spec: Array) -> voi
 	var widest := STYLE.BOLD.get_string_size("200%", HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1).x
 	value.custom_minimum_size.x = widest + 4.0
 	slider.custom_minimum_size = Vector2(clampf(room - widest - 14.0, fs * 7.0, fs * 14.0), fs * 1.6)
+	var count := spec.size() > 6 and str(spec[6]) == "count"
+	slider.set_meta(&"count", count)
 	slider.value_changed.connect(func(at: float) -> void:
-		value.text = "%d%%" % roundi(at * 100.0)
-		host.set_setting(key, snappedf(at, 0.01)))
+		value.text = str(roundi(at)) if count else "%d%%" % roundi(at * 100.0)
+		host.set_setting(key, roundi(at) if count else snappedf(at, 0.01)))
 	slider.mouse_entered.connect(_redraw.bind(page)); slider.mouse_exited.connect(_redraw.bind(page))
 	slider.focus_entered.connect(_redraw.bind(page))
 	box.add_child(slider); box.add_child(value)
@@ -259,7 +262,8 @@ func _refresh(page: Node) -> void:
 	for key: String in built.sliders:
 		var pair: Array = built.sliders[key]
 		(pair[0] as HSlider).set_value_no_signal(float(host.config.get(key, 1.0)))
-		(pair[1] as Label).text = "%d%%" % roundi(float(host.config.get(key, 1.0)) * 100.0)
+		if bool((pair[0] as HSlider).get_meta(&"count", false)): (pair[1] as Label).text = str(int(host.config.get(key, 1)))
+		else: (pair[1] as Label).text = "%d%%" % roundi(float(host.config.get(key, 1.0)) * 100.0)
 	var strength: Array = built.sliders.get("strength", [])
 	if not strength.is_empty(): (strength[1] as Label).text = "%d%%" % roundi(float(host.config.get("strength", 1.0)) * 100.0)
 
