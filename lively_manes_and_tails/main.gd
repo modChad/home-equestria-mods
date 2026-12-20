@@ -87,6 +87,8 @@ var _debug: Node
 var chains: Node
 ## pony -> {layer, face, wag_wait, sway_wait, flick_wait, check, state}
 var _ponies: Dictionary = {}
+## Ponies whose identity was not set yet; retried while they stay in the tree.
+var _pending: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 ## `tail off`: everything stops and no tail moves until `tail on` (not saved; the mod's own switch
 ## in Settings > Mods does the same for good).
@@ -120,6 +122,7 @@ func _exit_tree() -> void:
 	if is_instance_valid(chains): chains.call("drop_all")
 	for pony: Variant in _ponies.keys(): _drop_layer(_ponies[pony])
 	_ponies.clear()
+	_pending.clear()
 
 
 # ---------------------------------------------------------------- settings
@@ -193,13 +196,17 @@ func tracked(pony: Node) -> bool:
 
 
 func _track(pony: Node) -> void:
-	if _ponies.has(pony) or not pony is Node3D: return
-	# Her identity is set as she's built; give it a moment.
-	for i in 30:
-		if not is_instance_valid(pony): return
-		if pony.get("identity") != null: break
-		await get_tree().process_frame
-	if not is_instance_valid(pony) or _ponies.has(pony): return
+	if _ponies.has(pony) or _pending.has(pony) or not pony is Node3D or not pony.is_inside_tree(): return
+	# Her identity is set as she's built; wait for it instead of dropping her for this tree visit.
+	if pony.get("identity") == null:
+		_pending[pony] = true
+		return
+	_register(pony)
+
+
+func _register(pony: Node) -> void:
+	if _ponies.has(pony) or not is_instance_valid(pony) or not pony.is_inside_tree(): return
+	if pony.get("identity") == null: return
 	# Every pony gets the tails (user, 2026-12-17: "ALL ponies get the tail animations", the same
 	# reactions as the Mane Six), except the princesses (Flowing Manes owns their manes and tails).
 	# A pony without the game's tail rig (Zecora, Spike) simply never gets a layer (_layer).
@@ -211,10 +218,22 @@ func _track(pony: Node) -> void:
 	if is_instance_valid(chains): chains.call("track", pony)
 
 
-func _forget(pony: Node) -> void:
+func _check_pending() -> void:
+	if _pending.is_empty(): return
+	for pony: Variant in _pending.keys():
+		if not is_instance_valid(pony) or not (pony as Node).is_inside_tree():
+			_pending.erase(pony)
+			continue
+		if pony.get("identity") != null:
+			_pending.erase(pony)
+			_register(pony as Node)
+
+
+func _forget(pony: Variant) -> void:
 	if _ponies.has(pony): _drop_layer(_ponies[pony])
 	if is_instance_valid(chains): chains.call("forget", pony)
 	_ponies.erase(pony)
+	_pending.erase(pony)
 
 
 func ponies() -> Array:
@@ -372,9 +391,10 @@ func _tick(delta: float) -> void:
 	_tail_rank_timer -= delta
 	if _tail_rank_timer <= 0.0:
 		_tail_rank_timer = CHECK
+		_check_pending()
 		_rank_tails()
 	for pony: Variant in _ponies.keys():
-		if not is_instance_valid(pony): _ponies.erase(pony); continue
+		if not is_instance_valid(pony): _forget(pony); continue
 		var row: Dictionary = _ponies[pony]
 		var layer: Variant = row.layer
 		var attached: bool = is_instance_valid(layer) and (layer as Node).is_inside_tree()

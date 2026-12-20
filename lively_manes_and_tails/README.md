@@ -1,6 +1,6 @@
 # Lively Manes and Tails
 
-- **Version:** 2.0.0
+- **Version:** 2.0.1
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.3.2-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -27,7 +27,7 @@ Every pony's tail bends, wags, lashes, tucks and flicks like the show's, instead
 
 ## Install
 
-Put `lively-manes-and-tails-v2.0.0.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
+Put `lively-manes-and-tails-v2.0.1.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
 
 ## Debug command
 
@@ -55,6 +55,7 @@ In the debug console (`) or Settings → Debug's command line:
 
 ## Changes
 
+- **2.0.1:** manes resume correctly after a pony is parked or hidden and shown again. Hidden and parked ponies are skipped when choosing moving manes. Mane and tail chain builds are faster, and multiple new ponies build one per frame instead of together. Tracking and cleanup are steadier for new, removed and returning ponies.
 - **2.0.0:** every pony's mane and tail, not just the Mane Six's. Subtler mane springs. Each mane tuned to its design (spikes, curls, long hair, mohawk, dreadlocks), bows that flap softly, and hats, tiaras, headbands and buns that stay put. Hair under a hat (worn or her own) holds still. **Moving hair** setting: only the nearest ponies' hair moves. Fixed Applejack's mane tie after the game renamed her, and a mane left behind when the game had unhooked it from its skeleton.
 - **1.0.0:** first release. All the Mane Six's manes and tails; fixed a blocky far-away mane sometimes showing under the moving one; `mane show on|off`.
 - **0.2.2:** all the Mane Six's manes move like their tails: each mane is split into strips along the neck, bending from where the hair grows, with their own springs (a bounce with each stride, a whip on turns, streaming back at a gallop; limited so a lock can't fold over). Bangs move too. Applejack's mane tie moves with its lock.
