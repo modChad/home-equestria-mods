@@ -144,7 +144,9 @@ func bind(owner_pony: Node3D, springs: Object) -> bool:
 	if sk == null or springs == null: return false
 	var list: Variant = springs.get("bones")
 	if not list is Array or (list as Array).size() < 6: return false
-	bones = PackedInt32Array(list)
+	# Six joints, as the motions and hair spring tables are written for: a longer tail (a mod's rig)
+	# keeps its extra bones on the game's own physics (2026-12-21, security review finding 1).
+	bones = PackedInt32Array((list as Array).slice(0, 6))
 	mount = sk.get_bone_parent(bones[0])
 	limits.resize(bones.size())
 	var lim: Variant = springs.get("angle_limits")
