@@ -1,6 +1,6 @@
 # Home: Equestria mods by modChad
 
-Mods for [Home: Equestria](https://github.com/homedevanon/home-equestria), made for game version **0.3.1-maredev**.
+Mods for [Home: Equestria](https://github.com/homedevanon/home-equestria), made for game version **0.4.0.1-maredev**.
 
 Each mod is one `.pck` file. Download it from the table below (or all of them from the [latest release](https://github.com/modChad/home-equestria-mods/releases/latest)). Players only need the `.pck` (they're all in [release_packs](../release_packs/)); the rest of each folder is its source.
 
@@ -39,6 +39,7 @@ Each mod is one `.pck` file. Download it from the table below (or all of them fr
 | [What's the time?](../whats_the_time/) | 1.0.0 | [whats-the-time-v1.0.0.pck](https://github.com/modChad/home-equestria-mods/raw/main/release_packs/whats-the-time-v1.0.0.pck) | A clock and date tag on the map: the in-game time, the weekday and the day of your stay, with a sun by day and a moon at night. Settings > What's the time? has separate PC and VR sections: corner, size, background, 12 or 24 hours, date style. In VR it can also show on your wrist or in a corner of your view (VR untested). |
 | [Optimare VR](../optimare_vr/README.md) | 1.0.2 | [optimare-vr-v1.0.2.pck](https://github.com/modChad/home-equestria-mods/raw/main/release_packs/optimare-vr-v1.0.2.pck) | Optimare for PC VR players. Adds VR options under Settings > More > Optimare VR: headset resolution (50-100%), foveated rendering and VR anti-aliasing, because the game ignores Render scale in VR. Nothing changes until you choose it. Also carries Optimare's lighter princess models, the unfplap savings and the mod pony and invisible pony fixes, so install this instead of Optimare. Untested in a headset: please report what you get. |
 | [Stallion Parts for unfplap](../unfplap_stallion/README.md) | 0.4.9 | [unfplap-stallion-v0.4.9.pck](https://github.com/modChad/home-equestria-mods/raw/main/release_packs/unfplap-stallion-v0.4.9.pck) | Anon's patch: with Stallion Parts and unfplap 0.7.2, an adult stallion pony's own member takes part in unfplap's acts (adults only). Changed by modChad: fixes unfplap not setting itself up with the patch installed (no anatomy, as a human too) and offers the missionary lying beside her on a bed (see its [CHANGES.md](../unfplap_stallion/CHANGES.md)). Untested in game. |
+| [Milky Way](../milky_way/README.md) | 1.0.0 | [milky-way-v1.0.0.pck](https://github.com/modChad/home-equestria-mods/raw/main/release_packs/milky-way-v1.0.0.pck) | Milky Way, an earth pony mare from Trottingham who makes and sells her own artisan milk. She comes to Horseville by train on Mondays, Wednesdays and Fridays, does a milk round in uniform, sells you a bottle for 10 bits, can be milked once she knows and trusts you, and takes the last train home at 11 pm unless a good friend offers her a bed. Original character by Anon(s); mane and tail model by modChad. |
 
 ## Installing
 

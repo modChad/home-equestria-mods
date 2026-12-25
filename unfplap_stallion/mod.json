@@ -1,0 +1,22 @@
+{
+	"id": "unfplap_stallion",
+	"name": "Stallion Parts for unfplap",
+	"version": "0.4.9",
+	"author": "Anon (modifications by modChad)",
+	"description": "With Stallion Parts and unfplap, as an adult stallion pony your own member takes part in unfplap's acts: standing, oral, and missionary on a bed. By default only your member is drawn, so nothing of you blocks the view at any size; a setting in Stallion Parts shows your whole body mounting your partner instead. unfplap's Anatomy setting must be anything but its default, Never, or nothing changes.",
+	"game_version": "0.3.2-maredev",
+	"patches": {
+		"unfplap": "0.7.2"
+	},
+	"depends": {
+		"stallion_parts": ">=0.3.1"
+	},
+	"extends": [
+		"res://mods/unfplap_stallion/ext/eligibility_api.gd",
+		"res://mods/unfplap_stallion/ext/anatomy_player.gd",
+		"res://mods/unfplap_stallion/ext/pose_specs.gd",
+		"res://mods/unfplap_stallion/ext/anatomy_shapes.gd",
+		"res://mods/unfplap_stallion/ext/dialogue_api.gd",
+		"res://mods/unfplap_stallion/ext/fan_sensor.gd"
+	]
+}

@@ -13,7 +13,7 @@ const ESSENCE := preload("res://world/life/essence.gd")
 const ART := preload("res://mods/pin_the_tail/art.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 
-## Shop-room metres (main.gd POSTER_AT is on the west wall at x -6.295, facing +x).
+## Shop-room metres (main.gd: the poster is on the west wall at x -6.295, facing +x, unless another mod moves it).
 ## She starts this far out from the wall, in front of the poster.
 const START_OUT := 2.2
 ## Blindfolded, she stops this far from the wall to pin.
@@ -108,10 +108,12 @@ func _take(id: String, actor: Node3D, nav: Node) -> void:
 
 
 ## A floor point in front of the poster: `out` metres from the wall, `side` metres along it
-## (positive = toward the shop's back wall, the viewer's right).
+## (positive = the viewer's right; on the west wall that is toward the shop's back wall).
 func _floor_point(out: float, side: float) -> Vector3:
 	var at: Vector3 = game.call("poster_at")
-	return game.call("room_point", Vector3(at.x + out, 0.90, at.z - side))
+	var n: Vector3 = game.call("poster_out")
+	var right := Vector3(n.z, 0.0, -n.x)
+	return game.call("room_point", Vector3(at.x, 0.90, at.z) + n * out + right * side)
 
 
 func _physics_process(delta: float) -> void:

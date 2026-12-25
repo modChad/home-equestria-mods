@@ -1,0 +1,9 @@
+{
+	"id": "inspect_fix",
+	"name": "Inspect Fix",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "Stops the pony inspect panel running off the screen when a pony reaches Crush: the long line under the Love bar now wraps, and the level dots sit on their own line.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/inspect_fix/main.gd"
+}

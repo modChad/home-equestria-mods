@@ -4,8 +4,11 @@
 # mods/release_packs/idle-life-v1.2.0.pck). A pack of the same name there is replaced.
 #   ./build_packs.sh                     every mod here (not "wip": true ones)
 #   ./build_packs.sh grooming teleport   just these
-# The game's build tool packs every file in a mod's folder, so any .pck still in it (older
-# packs) is set aside in mods/.build_aside/ while the new one builds and put back afterwards.
+# The game's build tool packs every file in a mod's folder, so older packs (.pck at the top of
+# the folder) and work folders are set aside in mods/.build_aside/ while the new one builds and
+# put back afterwards, even on Ctrl-C. Work folders (2026-12-14, modChad): any folder in a mod
+# holding a .gdignore, and source/ errors/ references/ screen_recordings/ blender/ _to_delete/
+# at the top of a mod's folder. Nothing a mod loads may live in them.
 # Afterwards update_readme.py brings .github/README.md's download table up to date.
 set -u
 MODS="$(cd "$(dirname "$0")" && pwd)"
@@ -13,6 +16,40 @@ PROJECT="$(dirname "$MODS")"
 OUT="$MODS/release_packs"
 GODOT="${GODOT:-$PROJECT/tools/godot-4.5/Godot_v4.5-stable_linux.x86_64}"
 ASIDE="$MODS/.build_aside"
+WORK_DIRS=(source errors references screen_recordings blender _to_delete)
+aside_id=""; aside_items=()
+# Moves mod <id>'s older packs and work folders into mods/.build_aside/<id>/, same relative paths.
+set_aside() {
+	local id="$1" root="$MODS/$1" rel p kept old d
+	local found=()
+	for old in "$root"/*.pck; do [ -e "$old" ] && found+=("$(basename "$old")"); done
+	for d in "${WORK_DIRS[@]}"; do [ -d "$root/$d" ] && found+=("$d"); done
+	while IFS= read -r rel; do found+=("$rel"); done < <(cd "$root" && find . -mindepth 2 -name .gdignore -printf '%h\n' | sed 's|^\./||')
+	aside_id="$id"; aside_items=()
+	# Shortest paths first; a folder inside one already set aside goes with it.
+	while IFS= read -r rel; do
+		[ -n "$rel" ] || continue
+		kept=1; for p in "${aside_items[@]}"; do case "$rel/" in "$p"/*) kept=0;; esac; done
+		[ $kept = 1 ] || continue
+		if [ -e "$ASIDE/$id/$rel" ]; then echo "FAILED  $id (mods/.build_aside/$id/$rel is left from an earlier build: move it back by hand)"; put_back; return 1; fi
+		mkdir -p "$ASIDE/$id/$(dirname "$rel")"
+		if mv "$root/$rel" "$ASIDE/$id/$rel"; then aside_items+=("$rel")
+		else echo "FAILED  $id (cannot move $rel out of the way)"; put_back; return 1; fi
+	done < <(printf '%s\n' "${found[@]}" | awk '{ print length($0) "\t" $0 }' | sort -n -s | cut -f2-)
+	return 0
+}
+# Puts back whatever set_aside moved.
+put_back() {
+	local rel
+	for rel in "${aside_items[@]}"; do
+		mv "$ASIDE/$aside_id/$rel" "$MODS/$aside_id/$rel" || echo "WARNING $aside_id/$rel is still in mods/.build_aside/$aside_id/: move it back by hand"
+	done
+	aside_items=()
+	[ -n "$aside_id" ] && [ -d "$ASIDE/$aside_id" ] && find "$ASIDE/$aside_id" -depth -type d -empty -delete 2>/dev/null
+	aside_id=""
+	return 0
+}
+trap 'put_back; rmdir "$ASIDE" 2>/dev/null; exit 130' INT TERM HUP
 mkdir -p "$OUT"
 if [ $# -gt 0 ]; then ids=("$@"); else
 	ids=(); for f in "$MODS"/*/mod.json; do id="$(basename "$(dirname "$f")")"; [ "$id" = dinnerbone ] && continue
@@ -34,20 +71,14 @@ for id in "${ids[@]}"; do
 	else
 		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script res://tools/modding/build_mod.gd -- "$id" --out "$OUT/$name")
 	fi
-	# Older packs out of the mod's folder while it builds.
-	mkdir -p "$ASIDE/$id"
-	moved=()
-	for old in "$MODS/$id"/*.pck; do
-		[ -e "$old" ] || continue
-		if mv "$old" "$ASIDE/$id/"; then moved+=("$(basename "$old")"); else echo "FAILED  $id (cannot move $(basename "$old") out of the way)"; failed=1; continue 2; fi
-	done
+	# Older packs and work folders out of the mod's folder while it builds.
+	if ! set_aside "$id"; then failed=1; continue; fi
 	if "${cmd[@]}" 2>&1 | grep -q '^MOD_BUILT'; then
 		echo "built   mods/release_packs/$name"
 	else
 		echo "FAILED  $id (run its build command by hand to see why)"; failed=1
 	fi
-	for old in "${moved[@]}"; do mv "$ASIDE/$id/$old" "$MODS/$id/$old"; done
-	rmdir "$ASIDE/$id" 2>/dev/null
+	put_back
 done
 rmdir "$ASIDE" 2>/dev/null
 # The download table in .github/README.md, to match the packs now in release_packs/.

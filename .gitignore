@@ -10,11 +10,27 @@ bugs/*
 fluttershy_cottage/
 hospital/
 Cottage/
-milky_way/
 cuddlebug_debug/
 queen_chrysalis_patch/
 sugarcube_overhaul/
 vive_wands/
+46_and_mare/
+pegasus_overhaul/
+pegasus_overhaul_unfplap/
+applesack_barn/
+royal_cuddle/
+raritys_cave_patch/
+
+# Packs of mods still in development
+release_packs/46-and-mare-v*.pck
+release_packs/pegasus-overhaul-v*.pck
+release_packs/pegasus-overhaul-unfplap-v*.pck
+release_packs/vive-wands-v*.pck
 
 # Source art (large .blend/.glb), not needed to build or play
 marry_that_mare/assets/
+milky_way/source/
+milky_way/errors/
+milky_way/references/
+milky_way/screen_recordings/
+milky_way/blender/

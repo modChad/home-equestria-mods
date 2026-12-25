@@ -1,12 +1,21 @@
 # Optimare VR
 
-- **Version:** 1.0.0
+- **Version:** 1.0.2
 - **By:** modChad
 - **Made for:** Home: Equestria 0.3.3.5-maredev
 - **Works on:** PC VR (the PC runs the game, the headset shows it). Harmless on desktop. Not for the standalone Quest version.
 - **Status:** untested in a headset. Neither of us has one, so please report what you get.
 
 Optimare for VR players. Install it **instead of** Optimare. If both are switched on, Optimare VR only adds its VR options and leaves the rest to Optimare.
+
+## 1.0.2: Performance log
+
+- While you are in the headset, Optimare VR writes a performance line to `godot.log` every 10 seconds: frame rate and the headset's refresh rate, average and worst frame time, how many frames took over 50 ms, how long the graphics card takes per frame, the resolution per eye, draw calls, quality preset and how many ponies are around. Nothing changes in the game, and nothing is written on desktop.
+- If you report a problem, play for a few minutes (including when it gets slow), then send the whole `godot.log`.
+
+## 1.0.1: Log line fix
+
+- The `[optimare_vr]` line for reports now reaches `godot.log` in the normal player build too. The game only logs errors and warnings there, so 1.0.0's line never showed up.
 
 ## Why VR runs badly
 
@@ -38,7 +47,7 @@ Not included: Optimare's performance report, stutter log, physics probe and pony
 
 ## Reporting
 
-When the headset view starts, the mod writes one line to the game's log starting with `[optimare_vr]`: the picture size per eye, the options in use, your VR runtime and your graphics card. Please include that line and your frame rate before and after.
+When the headset view starts, the mod writes one line to the game's log starting with `[optimare_vr]`: the picture size per eye, the options in use, your VR runtime and your graphics card. Please include that line and your frame rate before and after. On Windows the log is `%APPDATA%\home-equestria-public\logs\godot.log`.
 
 Also worth trying without the mod: lowering the render resolution in the Meta Link app or SteamVR does the same job as Headset resolution.
 

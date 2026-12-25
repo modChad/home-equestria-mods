@@ -135,7 +135,7 @@ func prompt_note(id: String) -> String:
 	var actor := pony(id)
 	if poster == null or actor == null or actor.global_position.distance_to(poster.global_position) > NOTE_RANGE: return ""
 	var lines: PackedStringArray = []
-	lines.append("- Pin the Tail on the Pony: a party-game poster hangs on Sugarcube Corner's west wall (a cartoon mint pony missing her tail, a gold X on her rump), with a basket of yarn tails and a chalk scoreboard. Whoever plays is blindfolded, spun around, and tries to pin a tail on the X.")
+	lines.append("- Pin the Tail on the Pony: a party-game poster hangs on Sugarcube Corner's %s (a cartoon mint pony missing her tail, a gold X on her rump), with a basket of yarn tails and a chalk scoreboard. Whoever plays is blindfolded, spun around, and tries to pin a tail on the X." % str(game.call("poster_where")))
 	var state: Dictionary = Mods.state("pin_the_tail")
 	var best: int = int(state.get("best_cm", -1))
 	if best >= 0:

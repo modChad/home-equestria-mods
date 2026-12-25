@@ -26,6 +26,11 @@ const FLOOR := 0.90
 const POSTER_AT := Vector3(-6.295, FLOOR + 1.45, 0.6)
 ## Facing +x, into the room, off the west wall.
 const POSTER_YAW := PI * 0.5
+const POSTER_WHERE := "west wall"
+## Another mod that rebuilds the shop can say where the poster should hang instead: a node at
+## /root/Mods/<id> with a property `pin_the_tail_wall` = {"at": Vector3 (BakeryRoom metres), "yaw": float,
+## "where": "words for the wall"}. Sugarcube Corner Overhaul puts stairs on the west wall and uses this.
+const WALL_GIVERS := ["sugarcube_overhaul"]
 
 const DESK_REACH := 2.2
 const TOUCH_RADIUS := 0.06
@@ -48,6 +53,9 @@ const CARD_SIZE := Vector3(0.50, 0.42, 0.02)
 const BLINDFOLD_COLOUR := Color(0.035, 0.012, 0.035)
 
 var _root: Node3D
+var _at := POSTER_AT
+var _yaw := POSTER_YAW
+var _where := POSTER_WHERE
 var _poster: StaticBody3D
 var _score_label: Label3D
 var _poster_pins: Array = []
@@ -125,8 +133,9 @@ func _build(interior: Node, tries: int) -> void:
 	_poster = StaticBody3D.new()
 	_poster.name = "PinTailPoster"
 	_poster.set_meta(ID, "poster")
-	_poster.position = POSTER_AT
-	_poster.rotation.y = POSTER_YAW
+	_place()
+	_poster.position = _at
+	_poster.rotation.y = _yaw
 	_root.add_child(_poster)
 	var size := ART.POSTER_SIZE
 	_collision(_poster, Vector3(size.x, size.y, 0.03), Vector3(0, 0, 0.0))
@@ -756,7 +765,29 @@ func pony_of(collider: Variant) -> Node3D:
 
 ## Where the poster hangs, in the shop room's metres.
 func poster_at() -> Vector3:
-	return POSTER_AT
+	return _at
+
+
+## Unit vector out of the wall, into the room (shop room's frame).
+func poster_out() -> Vector3:
+	return Vector3(sin(_yaw), 0.0, cos(_yaw))
+
+
+## Words for the wall the poster hangs on ("west wall").
+func poster_where() -> String:
+	return _where
+
+
+## The west wall, unless a shop-rebuilding mod (WALL_GIVERS) names another spot.
+func _place() -> void:
+	_at = POSTER_AT; _yaw = POSTER_YAW; _where = POSTER_WHERE
+	for id: String in WALL_GIVERS:
+		var other := get_node_or_null("/root/Mods/" + id)
+		var spot: Variant = other.get("pin_the_tail_wall") if other != null else null
+		if spot is Dictionary and spot.get("at") is Vector3 and (spot.get("yaw") is float or spot.get("yaw") is int):
+			_at = spot.at; _yaw = float(spot.yaw); _where = str(spot.get("where", "wall"))
+			print("[%s] poster hung where %s says: the %s" % [ID, id, _where])
+			return
 
 
 func poster() -> StaticBody3D:
