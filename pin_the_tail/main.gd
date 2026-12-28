@@ -1,6 +1,7 @@
 extends Node
-## Pin the Tail on the Pony: a party poster on the west wall of Sugarcube Corner's shop floor,
-## above the chocolate wainscot beside the cafe table.
+## Pin the Tail on the Pony: a party poster on the wall of Sugarcube Corner's shop floor: the east wall,
+## between the window and the front corner, in the shop of game 0.5.1 on; the west wall, beside the cafe
+## table, in the shop before that (_place looks at which one is standing).
 ##
 ## Desktop: aim at the poster (or the tail basket) and press E. The blindfold goes on and you are
 ## spun around. Walk back, aim, and press E again to pin the tail wherever you are pointing.
@@ -27,13 +28,27 @@ const POSTER_AT := Vector3(-6.295, FLOOR + 1.45, 0.6)
 ## Facing +x, into the room, off the west wall.
 const POSTER_YAW := PI * 0.5
 const POSTER_WHERE := "west wall"
+## Game 0.5.1 rebuilt the shop and its west wall came about a metre in. The new shop is known by its own pieces
+## in BakeryRoom, not by the game's version, so an old layout put back by a mod gets the old spot.
+const NEW_SHOP_PIECES := ["ShowShop", "ShopSolid"]
+## East wall face x 4.98. High enough to clear the pink rail and cover the painted swirl, 4 cm proud of the wall.
+const NEW_POSTER_AT := Vector3(4.935, FLOOR + 1.86, 2.16)
+const NEW_POSTER_YAW := -PI * 0.5
+const NEW_POSTER_WHERE := "east wall"
+## Where a pony has her go (pony_game.gd), metres: she starts `start_out` from the wall and `start_side` along it
+## (positive = the viewer's right), pins from `reach_out`, and wanders at most `side_limit` either way.
+const FLOOR_PLAN := {"start_out": 2.2, "start_side": 0.0, "reach_out": 0.75, "side_limit": 1.8}
+## The new shop's east table leaves a lane about 1 m wide: she starts by the window and feels her way along it.
+const NEW_FLOOR_PLAN := {"start_out": 0.65, "start_side": -1.7, "reach_out": 0.65, "side_limit": 1.2}
 ## Another mod that rebuilds the shop can say where the poster should hang instead: a node at
 ## /root/Mods/<id> with a property `pin_the_tail_wall` = {"at": Vector3 (BakeryRoom metres), "yaw": float,
-## "where": "words for the wall"}. Sugarcube Corner Overhaul puts stairs on the west wall and uses this.
+## "where": "words for the wall"}. It comes before both spots above.
 const WALL_GIVERS := ["sugarcube_overhaul"]
 
 const DESK_REACH := 2.2
 const TOUCH_RADIUS := 0.06
+## No interaction hint further than this from the poster.
+const HINT_REACH := 4.0
 const SPIN_SECONDS := 1.6
 const MAX_POSTER_PINS := 10
 const MAX_LOOSE_PINS := 12
@@ -56,6 +71,7 @@ var _root: Node3D
 var _at := POSTER_AT
 var _yaw := POSTER_YAW
 var _where := POSTER_WHERE
+var _floor_plan := FLOOR_PLAN
 var _poster: StaticBody3D
 var _score_label: Label3D
 var _poster_pins: Array = []
@@ -112,17 +128,23 @@ func _ready() -> void:
 
 func _on_interior(interior: Node) -> void:
 	# The bakery merges its still meshes a frame after it is ready; build after that.
-	_build.call_deferred(interior, 0)
+	_attach_room.call_deferred(weakref(interior), 0)
 
 
-func _build(interior: Node, tries: int) -> void:
-	if not is_instance_valid(interior) or not interior.is_inside_tree(): return
+## devanon's fix (from the copy bundled with the game), folded in in 0.4.3: a streamed shop can be freed before
+## the first frame or a later try, so only a weak reference to it waits, never the node itself.
+func _attach_room(ref: WeakRef, tries: int) -> void:
+	var interior: Node = ref.get_ref()
+	if not is_inside_tree() or not is_instance_valid(interior) or not interior.is_inside_tree() or interior.is_queued_for_deletion(): return
 	if is_instance_valid(_root) and _root.is_inside_tree(): return
 	var site := interior.get_parent()
-	var room := site.get_node_or_null("BakeryRoom") as Node3D if site != null else null
-	if room == null:
-		if tries < 30: get_tree().process_frame.connect(_build.bind(interior, tries + 1), CONNECT_ONE_SHOT)
-		return
+	if not is_instance_valid(site) or site.is_queued_for_deletion(): return
+	var room := site.get_node_or_null("BakeryRoom") as Node3D
+	if room != null: _build(site, room)
+	elif tries < 30: get_tree().process_frame.connect(_attach_room.bind(ref, tries + 1), CONNECT_ONE_SHOT)
+
+
+func _build(site: Node, room: Node3D) -> void:
 	# A sibling of the room in the room's own frame (metres), so the bakery's mesh merge never
 	# swallows these nodes and switching the mod off can free them all.
 	_root = Node3D.new()
@@ -133,7 +155,7 @@ func _build(interior: Node, tries: int) -> void:
 	_poster = StaticBody3D.new()
 	_poster.name = "PinTailPoster"
 	_poster.set_meta(ID, "poster")
-	_place()
+	_place(room)
 	_poster.position = _at
 	_poster.rotation.y = _yaw
 	_root.add_child(_poster)
@@ -222,7 +244,7 @@ func _build(interior: Node, tries: int) -> void:
 		if mesh.visibility_range_end <= 0.0: mesh.visibility_range_end = 6.0   # 0.4.2: was 60 m; it is indoors
 	if Mods.game != null: _restore()
 	_refresh_score()
-	print("[%s] poster hung in Sugarcube Corner" % ID)
+	print("[%s] poster hung in Sugarcube Corner: the %s" % [ID, _where])
 
 
 func _collision(body: CollisionObject3D, box_size: Vector3, at: Vector3) -> void:
@@ -445,6 +467,10 @@ func interaction_hint() -> Dictionary:
 	if inventory == null: return {}
 	if _desktop(inventory):
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return {}
+		# devanon's fix (1.0.1), folded in in 0.4.3: the game asks 12 times a second, anywhere in the world, so away
+		# from the poster answer at once, without the ray cast and the search of held items.
+		var eye := _camera(inventory)
+		if eye == null or not _near_poster(eye.global_position, HINT_REACH): return {}
 		var hit := _aimed(inventory)
 		if hit.is_empty() or _part(hit.collider) == "": return {}
 		return {"target": hit.collider, "point": hit.position, "text": "[E] " + _verb(_part(hit.collider))}
@@ -778,14 +804,24 @@ func poster_where() -> String:
 	return _where
 
 
-## The west wall, unless a shop-rebuilding mod (WALL_GIVERS) names another spot.
-func _place() -> void:
-	_at = POSTER_AT; _yaw = POSTER_YAW; _where = POSTER_WHERE
+## How a pony lines up for her go at this spot (FLOOR_PLAN).
+func floor_plan() -> Dictionary:
+	return _floor_plan
+
+
+## The east wall in the new shop, the west wall in the old one, unless a shop-rebuilding mod (WALL_GIVERS)
+## names another spot.
+func _place(room: Node) -> void:
+	_at = POSTER_AT; _yaw = POSTER_YAW; _where = POSTER_WHERE; _floor_plan = FLOOR_PLAN
+	for piece: String in NEW_SHOP_PIECES:
+		if not room.has_node(piece): continue
+		_at = NEW_POSTER_AT; _yaw = NEW_POSTER_YAW; _where = NEW_POSTER_WHERE; _floor_plan = NEW_FLOOR_PLAN
+		break
 	for id: String in WALL_GIVERS:
 		var other := get_node_or_null("/root/Mods/" + id)
 		var spot: Variant = other.get("pin_the_tail_wall") if other != null else null
 		if spot is Dictionary and spot.get("at") is Vector3 and (spot.get("yaw") is float or spot.get("yaw") is int):
-			_at = spot.at; _yaw = float(spot.yaw); _where = str(spot.get("where", "wall"))
+			_at = spot.at; _yaw = float(spot.yaw); _where = str(spot.get("where", "wall")); _floor_plan = FLOOR_PLAN
 			print("[%s] poster hung where %s says: the %s" % [ID, id, _where])
 			return
 

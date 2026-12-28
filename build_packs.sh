@@ -2,6 +2,8 @@
 # Builds each mod's .pck into mods/release_packs/ as <name>-v<version>.pck, the name being the mod's
 # folder with _ as - and the version from its mod.json (mods/idle_life 1.2.0 ->
 # mods/release_packs/idle-life-v1.2.0.pck). A pack of the same name there is replaced.
+# A private mod ("private": true in its mod.json) builds into mods/private/ instead, which git ignores:
+# private packs are never published.
 #   ./build_packs.sh                     every mod here (not "wip": true ones)
 #   ./build_packs.sh grooming teleport   just these
 # The game's build tool packs every file in a mod's folder, so older packs (.pck at the top of
@@ -63,18 +65,21 @@ for id in "${ids[@]}"; do
 	version="$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$manifest" 2>/dev/null | sed 's/.*"\([^"]*\)"$/\1/')"
 	if [ -z "$version" ]; then echo "FAILED  $id (no version in $id/mod.json)"; failed=1; continue; fi
 	name="${id//_/-}-v$version.pck"
+	# Private mods ("private": true in mod.json) go to mods/private/, never to release_packs/.
+	dest="$OUT"; dest_name="release_packs"
+	if grep -q '"private"[[:space:]]*:[[:space:]]*true' "$manifest"; then dest="$MODS/private"; dest_name="private"; mkdir -p "$dest"; fi
 	# Game-file replacers (hair_lite, optimare) pack with their own tools/pack.gd, from the files their
 	# tools/reduce*.gd script staged in build/<id>/stage/ (run that first; see the mod's README).
 	if [ -f "$MODS/$id/tools/pack.gd" ]; then
 		if [ ! -d "$PROJECT/build/$id/stage" ]; then echo "FAILED  $id (no build/$id/stage: run its tools/reduce script first)"; failed=1; continue; fi
-		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script "res://mods/$id/tools/pack.gd" -- "$OUT/$name")
+		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script "res://mods/$id/tools/pack.gd" -- "$dest/$name")
 	else
-		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script res://tools/modding/build_mod.gd -- "$id" --out "$OUT/$name")
+		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script res://tools/modding/build_mod.gd -- "$id" --out "$dest/$name")
 	fi
 	# Older packs and work folders out of the mod's folder while it builds.
 	if ! set_aside "$id"; then failed=1; continue; fi
 	if "${cmd[@]}" 2>&1 | grep -q '^MOD_BUILT'; then
-		echo "built   mods/release_packs/$name"
+		echo "built   mods/$dest_name/$name"
 	else
 		echo "FAILED  $id (run its build command by hand to see why)"; failed=1
 	fi
