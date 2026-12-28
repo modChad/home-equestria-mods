@@ -1,0 +1,15 @@
+{
+	"milky-way-milk": {
+		"name": "Milky Way's Artisan Milk",
+		"category": "regional",
+		"stack": 8,
+		"consume": true,
+		"drink": true,
+		"container": "Empty Milk Bottle",
+		"description": "Fresh, creamy artisan milk from Trottingham, bottled by Milky Way herself. Tilt it to your mouth to drink (VR), or hold left-click (desktop). Keep the empty bottle. (Milky Way mod)",
+		"mass": 0.45,
+		"size_m": [0.073, 0.205, 0.073],
+		"price_bits": 10,
+		"model": "../../../mods/milky_way/models/milk_bottle"
+	}
+}
