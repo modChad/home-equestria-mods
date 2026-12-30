@@ -11,6 +11,8 @@
 # put back afterwards, even on Ctrl-C. Work folders (2026-12-14, modChad): any folder in a mod
 # holding a .gdignore, and source/ errors/ references/ screen_recordings/ blender/ _to_delete/
 # at the top of a mod's folder. Nothing a mod loads may live in them.
+# The game's built-in mods stay off while building (--bundled-dir none, 2026-12-30): they mount over
+# mods/<id>/, so the build read an older mod.json (and would read older text scenes) from them.
 # Afterwards update_readme.py brings .github/README.md's download table up to date.
 set -u
 MODS="$(cd "$(dirname "$0")" && pwd)"
@@ -72,9 +74,9 @@ for id in "${ids[@]}"; do
 	# tools/reduce*.gd script staged in build/<id>/stage/ (run that first; see the mod's README).
 	if [ -f "$MODS/$id/tools/pack.gd" ]; then
 		if [ ! -d "$PROJECT/build/$id/stage" ]; then echo "FAILED  $id (no build/$id/stage: run its tools/reduce script first)"; failed=1; continue; fi
-		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script "res://mods/$id/tools/pack.gd" -- "$dest/$name")
+		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script "res://mods/$id/tools/pack.gd" -- "$dest/$name" --bundled-dir none)
 	else
-		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script res://tools/modding/build_mod.gd -- "$id" --out "$dest/$name")
+		cmd=("$GODOT" --headless --xr-mode off --path "$PROJECT" --script res://tools/modding/build_mod.gd -- "$id" --out "$dest/$name" --bundled-dir none)
 	fi
 	# Older packs and work folders out of the mod's folder while it builds.
 	if ! set_aside "$id"; then failed=1; continue; fi

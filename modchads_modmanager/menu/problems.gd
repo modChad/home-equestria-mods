@@ -9,12 +9,13 @@ extends RefCounted
 ## code does not run (the loader's reason / error / held), an old mod that replaces game files, a
 ## mod that replaces game scripts that saving and loading depend on, and two mods that are on
 ## replacing the same game file (naming the one that wins: the one that loads last), and a patch pack
-## made for another version of the mod it patches.
+## made for another version of the mod it patches; and two mods that are on and can't work together (compat.gd).
 
 const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
 const BROWSE := preload("res://mods/modchads_modmanager/menu/browse.gd")
 const CLEANUP := preload("res://mods/modchads_modmanager/menu/cleanup.gd")
+const COMPAT := preload("res://mods/modchads_modmanager/menu/compat.gd")
 
 
 ## Every problem now: [{title, what, todo, kind, file, name, on, switchable}].
@@ -22,8 +23,14 @@ static func collect() -> Array:
 	var out: Array = []
 	var every := LOADER.pack_rows()
 	var rows := every.filter(func(r: Dictionary) -> bool: return str(r.patch_of).is_empty())
+	var clashing := COMPAT.clashes().filter(func(c: Dictionary) -> bool: return c.on)
+	var explained := {}   # packs whose failure to load a clash explains
+	for c: Dictionary in clashing:
+		for row: Dictionary in every:
+			if row.file in [c.a.file, c.b.file] and str(row.reason).contains("could not extend"): explained[row.file] = true
+		out.append(_clash(c, explained))
 	for row: Dictionary in every:
-		if follows_quietly(row) or replaced_builtin(row): continue
+		if follows_quietly(row) or replaced_builtin(row) or explained.has(row.file): continue
 		var name := str(row.title)
 		var file := str(row.file)
 		if CLEANUP.moved.has(file): continue   # moved to old/ this session
@@ -63,6 +70,19 @@ static func collect() -> Array:
 				"todo": "Keep a backup of your saves, and switch this mod off if new worlds, saving or loading go wrong after a game update."}))
 	out.append_array(conflicts(rows))
 	return out
+
+
+## The card for two mods that are on and can't work together (a COMPAT.clashes() entry).
+static func _clash(c: Dictionary, failed: Dictionary) -> Dictionary:
+	var a := COMPAT.title(c.a); var b := COMPAT.title(c.b)
+	var what := str(c.why)
+	for pair: Array in [[c.a, a], [c.b, b]]:
+		if failed.has(pair[0].file): what += "\n%s could not be loaded." % pair[1]
+	var offs: Array = []   # [file, name]: the one the other contains, else either
+	for pair: Array in [[c.a, a], [c.b, b]]:
+		if str(pair[0].file) != str(c.keep): offs.append([str(pair[0].file), pair[1]])
+	return {"kind": "clash", "title": "%s doesn't work with %s" % [a, b], "file": "", "name": "%s, %s" % [a, b], "on": true, "switchable": false, "offs": offs,
+		"what": what, "todo": "Switch %s off, then restart the game." % (str(offs[0][1]) if offs.size() == 1 else "one of them")}
 
 
 ## A patch pack that is fine, or off only because the mod it patches is off or held: not a problem.
@@ -184,7 +204,7 @@ static func build(page, list: VBoxContainer) -> void:
 				page._scroll.scroll_vertical = 0
 				installed.build(page, page.mm_list); page.refresh(); page._redraw())
 			show.add_theme_font_size_override("font_size", fs - 4)
-		var listing: Dictionary = BROWSE.newer_listing(str(p.name), str(p.get("version", "")), str(p.get("author", ""))) if not str(p.file).is_empty() else {}
+		var listing: Dictionary = BROWSE.newer_listing(str(p.name), str(p.get("version", "")), str(p.get("author", "")), str(p.file)) if not str(p.file).is_empty() else {}
 		if not listing.is_empty():
 			var lid := BROWSE.listing_id(listing)
 			var progress := str(BROWSE.installing.get(lid, ""))
@@ -214,6 +234,12 @@ static func build(page, list: VBoxContainer) -> void:
 				Settings.message = "%s switched off. It may need a restart." % str(p.name)
 				page.mm_rebuild.call())
 			off.theme_type_variation = "Danger"; off.add_theme_font_size_override("font_size", fs - 4)
+		for pair: Array in p.get("offs", []):
+			var one: Button = page._button(actions, "Switch %s off" % pair[1], func() -> void:
+				Mods.switch(str(pair[0]), false)
+				Settings.message = "%s switched off. It may need a restart." % str(pair[1])
+				page.mm_rebuild.call())
+			one.theme_type_variation = "Danger"; one.add_theme_font_size_override("font_size", fs - 4)
 		if str(p.kind) == "superseded" and not CLEANUP.path_of(str(p.file)).is_empty() and not CLEANUP.moved.has(str(p.file)):
 			var key := str(p.file)
 			var mv: Button = page._button(actions, "Press again" if CLEANUP.is_armed(key) else "Move to old/", func() -> void:

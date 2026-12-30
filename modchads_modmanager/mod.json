@@ -1,10 +1,10 @@
 {
 	"id": "modchads_modmanager",
 	"name": "modChads modManager",
-	"version": "1.1.5",
+	"version": "1.2.1",
 	"author": "modChad",
-	"description": "Search and manage installed mods, review problems, check for updates and reload the game. Browse a filtered community catalogue or open mods.pones.top in your browser.",
-	"game_version": "0.3.1-maredev",
+	"description": "Search and manage installed mods, see which mods don't work together, review problems, check for updates and reload the game. Browse a filtered community catalogue or open mods.pones.top in your browser.",
+	"game_version": "0.3.2-maredev",
 	"extends": [
 		"res://mods/modchads_modmanager/ext/settings_page.gd"
 	],

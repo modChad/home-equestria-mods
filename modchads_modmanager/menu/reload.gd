@@ -17,6 +17,9 @@ const ENTRY := preload("res://mods/modchads_modmanager/main.gd")
 ## Which entry of the list is chosen (kept while the page is open).
 static var choice := 0
 static var _armed_at := -100.0
+## After a failed autosave: until then a confirmed Reload goes ahead without saving.
+static var _unsaved_until := 0.0
+const UNSAVED_SECONDS := 30.0
 
 
 static func restart_needed() -> bool:
@@ -74,6 +77,9 @@ static func _relaunch(page, into_save: bool, path: String, world_id: String) -> 
 		var saves := game.get_node_or_null("GameSaves")
 		if saves != null and saves.has_method("save_before_quit") and not saves.call("save_before_quit"):
 			push_warning("[modchads_modmanager] the autosave before reloading did not write")
+			if not _go_unsaved(Time.get_ticks_msec() / 1000.0):
+				Settings.message = "The game couldn't autosave, so it wasn't reloaded. Save your game first, or press Reload game twice within %d s to reload WITHOUT saving." % int(UNSAVED_SECONDS)
+				page.mm_rebuild.call(); return
 	var note_file := ProjectSettings.globalize_path(ENTRY.note_path())
 	if into_save:
 		var note := ConfigFile.new()
@@ -82,7 +88,7 @@ static func _relaunch(page, into_save: bool, path: String, world_id: String) -> 
 		note.set_value("resume", "time", Time.get_unix_time_from_system())
 		DirAccess.make_dir_recursive_absolute(note_file.get_base_dir())
 		if note.save(ENTRY.note_path()) != OK:
-			Settings.message = "Could not prepare the reload. Nothing was changed."; page.refresh(); return
+			_still_open(); Settings.message = "Could not prepare the reload. Nothing was changed."; page.refresh(); return
 	var args := PackedStringArray()
 	var raw := OS.get_cmdline_args()
 	var i := 0
@@ -95,11 +101,26 @@ static func _relaunch(page, into_save: bool, path: String, world_id: String) -> 
 	if not user.is_empty() and not args.has("--"):
 		args.append("--"); args.append_array(user)
 	var exe := _relaunch_path()
-	print("[modchads_modmanager] reloading %s: %s %s" % ["into a save" if into_save else "to the main menu", exe, " ".join(args)])
+	# Names only: arguments and folders can hold private values, and logs get shared.
+	print("[modchads_modmanager] reloading %s: %s with %d arguments" % ["into a save" if into_save else "to the main menu", exe.get_file(), args.size()])
 	if OS.create_process(exe, args) < 0:
 		if into_save: DirAccess.remove_absolute(note_file)
-		Settings.message = "Could not start the game again. Close it and start it yourself."; page.refresh(); return
+		_still_open(); Settings.message = "Could not start the game again. Close it and start it yourself."; page.refresh(); return
 	page.get_tree().quit()
+
+
+## False for the first failed autosave (and opens the UNSAVED_SECONDS window); true inside it.
+static func _go_unsaved(now: float) -> bool:
+	if now < _unsaved_until: return true
+	_unsaved_until = now + UNSAVED_SECONDS
+	return false
+
+
+## The reload was called off after the quit autosave: the game marks that save as its last and would
+## skip the real one when the player closes it later.
+static func _still_open() -> void:
+	var saves: Node = Mods.game.get_node_or_null("GameSaves") if is_instance_valid(Mods.game) else null
+	if saves != null and "_quit_saved" in saves: saves.set("_quit_saved", false)
 
 
 ## The program to start again: the running executable, or its AppImage when the game really runs

@@ -1,5 +1,5 @@
 extends RefCounted
-## modChads modManager 1.1.5 with separate user and built-in views. Each bulk action
+## modChads modManager 1.2.1 with separate user and built-in views. Each bulk action
 ## is limited to visible rows in the current source and defaults group.
 
 const STYLE := preload("res://world/ui/menu_style.gd")
@@ -8,6 +8,7 @@ const BROWSE := preload("res://mods/modchads_modmanager/menu/browse.gd")
 const PROBLEMS := preload("res://mods/modchads_modmanager/menu/problems.gd")
 const RELOAD := preload("res://mods/modchads_modmanager/menu/reload.gd")
 const CLEANUP := preload("res://mods/modchads_modmanager/menu/cleanup.gd")
+const COMPAT := preload("res://mods/modchads_modmanager/menu/compat.gd")
 const FILTERS := [["all", "All"], ["on", "On"], ["off", "Off"], ["restart", "Needs restart"], ["settings", "Has settings"]]
 const SORTS := ["A–Z", "On first", "Author", "Load order"]
 const BY_LOAD := 3
@@ -182,10 +183,12 @@ static func fill(page) -> void:
 	var all: Array = []
 	var rows := LOADER.pack_rows()
 	var places := load_places(rows)
+	var clashes := COMPAT.clashes()
 	for row: Dictionary in rows:
 		if bool(row.bundled) != (page.mm_view == "bundled"): continue
 		if bool(row.bundled) and bool(row.default_on) != page.mm_defaults: continue
 		if not CLEANUP.moved.has(str(row.file)): all.append(_facts(page, row, tabs, int(places.get(str(row.file), 0)), places.size()))
+	for f: Dictionary in all: f.clashes = COMPAT.of_file(str(f.file), clashes)
 	_fill_chips(page, all)
 	if page.mm_view == "user": _old_copies(page, body)
 	var restart := all.filter(func(f: Dictionary) -> bool: return f.restart)
@@ -363,6 +366,8 @@ static func _badges(f: Dictionary) -> Array:
 	var row: Dictionary = f.row
 	if f.restart: out.append(["Restart needed", STYLE.BUTTER])
 	if f.problem: out.append(["Problem", STYLE.CORAL])
+	if str(row.superseded_by).is_empty() and COMPAT.row_broken(row): out.append(["Broken on this game version", STYLE.CORAL])
+	for c: Dictionary in f.get("clashes", []): out.append(["Doesn't work with %s%s" % [c.name, "" if c.on else " (one is off)"], STYLE.CORAL if c.on else STYLE.FAINT])
 	# superseded_by is "<title> <version>": just the version when the titles match.
 	if PROBLEMS.replaced_builtin(row): out.append(["Replaced by your %s" % str(row.superseded_by).trim_prefix(str(f.name) + " "), STYLE.MINT])
 	if not str(f.patches).is_empty(): out.append(["Patch for %s" % f.patches, STYLE.SKY])
@@ -417,6 +422,9 @@ static func _details(page, stack: VBoxContainer, f: Dictionary) -> void:
 	if not notes.is_empty():
 		var muted := STYLE.label("\n".join(notes), "Muted", fs - 4); muted.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		muted.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_child(muted)
+	for c: Dictionary in f.get("clashes", []):
+		var clash := STYLE.label("Doesn't work with %s. %s" % [c.name, c.why], "Muted", fs - 4); clash.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		clash.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_child(clash)
 	var order := "Load order: %d of %d." % [int(f.place), int(f.total)] if int(f.place) > 0 else "Not loaded this time."
 	if not str(f.patches).is_empty(): order = "Switches on and off with %s. " % f.patches + order
 	var loads := STYLE.label(order, "Muted", fs - 4); loads.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

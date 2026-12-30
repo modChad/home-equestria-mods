@@ -6,17 +6,19 @@ extends RefCounted
 ## the tab opens (at most every CACHE_SECONDS) or on Refresh, never polled. Install downloads a
 ## .pck over HTTPS into the mods folder after a second press, checks it is a Godot pack, and the
 ## game loads it at the next start. One-click installs and updates need a download from a trusted
-## host (GitHub) and a security check without findings (install_check). The "u.pone.rs" switch
-## (off by default, two presses to turn on) also allows u.pone.rs and listings with findings/mixed
-## checks; red-flagged listings and the hard block stay out. Anything else, a .zip or
+## host (GitHub) and a security check without findings (install_check). Two switches, both off by
+## default, widen that: one allows u.pone.rs, the other listings whose check has findings. The site
+## finishes few checks, so an unfinished one doesn't block; the confirm message says so. Red-flagged
+## listings and the hard block stay out. Anything else, a .zip or
 ## no download opens the listing's page instead. The index and downloads are shared with the
 ## Problems tab (ensure_index, download).
 
 const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
 const FILTER := preload("res://mods/modchads_modmanager/menu/content_filter.gd")
+const COMPAT := preload("res://mods/modchads_modmanager/menu/compat.gd")
 const INDEX := "https://mods.pones.top"
-const AGENT := "modChads-modManager/1.1.5 (Home: Equestria)"
+const AGENT := "modChads-modManager/1.2.1 (Home: Equestria)"
 const CACHE_SECONDS := 600.0
 const PAGE_SIZE := 30
 const MOST_BYTES := 400 * 1024 * 1024
@@ -27,20 +29,29 @@ const TRUSTED_HOSTS := ["github.com", "githubusercontent.com"]
 const PONE_HOSTS := ["u.pone.rs"]
 ## Security check states that block a one-click install or update.
 const BAD_REVIEWS := ["red_flag", "findings", "mixed"]
+## The other states an install may go ahead with. Any the site adds later is refused until it is known here.
+const OPEN_REVIEWS := ["no_findings", "incomplete", "stale", "failed"]
 const MODES := [["newest", "Newest"], ["mine", "Updates for my mods"], ["new", "Not installed"], ["checked", "Security check passed"], ["rated", "Highest rated"]]
 const REVIEW := {"no_findings": ["Security check: no findings", "mint"], "findings": ["Security check: findings", "peach"],
 	"incomplete": ["Security check: incomplete", "butter"], "not_reviewed": ["Not checked yet", "faint"],
-	"stale": ["Security check: out of date", "butter"], "mixed": ["Security check: downloads differ", "peach"]}
+	"stale": ["Security check: out of date", "butter"], "failed": ["Security check: didn't finish", "butter"], "mixed": ["Security check: downloads differ", "peach"]}
 
 ## Kept between visits to the tab (blocked listings are never stored).
 static var cache: Array = []
 static var cache_at := -1.0
 static var hidden_filter := 0
 static var hidden_flag := 0
-## The player's "Downloads from u.pone.rs" choice (off by default). Never reaches red flags or the hard block.
+## The player's choices (off by default): downloads from u.pone.rs, and mods whose security check has
+## findings. Neither reaches red flags or the hard block.
+static var allow_findings := false
+## The player's "NSFW mods" choice (off by default). Never reaches the filter's hard block.
+static var show_nsfw := false
+## "<listing id>|<name>" -> adult or not, for the listings in the cache (the text is read once per fetch).
+static var _nsfw: Dictionary = {}
+static var hidden_nsfw := 0
 static var allow_pone := false
-## When "Allow" was first pressed; a second press within ARM_SECONDS turns it on.
-static var _pone_armed_at := -100.0
+## Switch id -> when its "Allow" was first pressed; a second press within ARM_SECONDS turns it on.
+static var _switch_armed: Dictionary = {}
 static var _settings_read := false
 const SETTINGS_ID := "modchads_modmanager"
 
@@ -109,12 +120,16 @@ static func _read_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(_settings_path()) == OK:
 		allow_pone = cfg.get_value("browse", "allow_pone_rs", false) == true
+		allow_findings = cfg.get_value("browse", "allow_findings", false) == true
+		show_nsfw = cfg.get_value("browse", "show_nsfw", false) == true
 
 
 static func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(_settings_path())
 	cfg.set_value("browse", "allow_pone_rs", allow_pone)
+	cfg.set_value("browse", "allow_findings", allow_findings)
+	cfg.set_value("browse", "show_nsfw", show_nsfw)
 	DirAccess.make_dir_recursive_absolute(_settings_path().get_base_dir())
 	cfg.save(_settings_path())
 
@@ -146,7 +161,7 @@ static func ensure_index(host: Node, done: Callable, force := false) -> void:
 	_waiters.append(done)
 	if fetching: return
 	fetching = true; last_error = ""
-	var http := HTTPRequest.new(); http.timeout = 20.0; http.body_size_limit = 16 * 1024 * 1024
+	var http := HTTPRequest.new(); http.timeout = 20.0; http.body_size_limit = 16 * 1024 * 1024; http.max_redirects = 0
 	host.add_child(http)
 	http.request_completed.connect(func(result: int, code: int, headers: PackedStringArray, bytes: PackedByteArray) -> void:
 		http.queue_free(); _on_index(result, code, headers, bytes))
@@ -161,6 +176,16 @@ static func _finish(why: String) -> void:
 	for w: Callable in waiting:
 		if w.is_valid(): w.call()
 
+
+
+## An adult listing while the player's "NSFW mods" switch is off.
+static func hidden_by_choice(item: Dictionary) -> bool:
+	if show_nsfw: return false
+	var id := listing_id(item)
+	if id.is_empty(): return FILTER.is_nsfw(item)
+	var key := id + "|" + str(item.get("name", ""))
+	if not _nsfw.has(key): _nsfw[key] = FILTER.is_nsfw(item)
+	return _nsfw[key]
 
 
 ## The seconds a Retry-After header asks for (1 s to 1 h); WAIT_SECONDS without a usable one.
@@ -187,7 +212,7 @@ static func _on_index(result: int, code: int, headers: PackedStringArray, bytes:
 		var review: Variant = (item as Dictionary).get("security_review", {})
 		if review is Dictionary and str((review as Dictionary).get("state", "")) == "red_flag": hidden_flag += 1; continue
 		kept.append(item)
-	cache = kept; cache_at = _now()
+	cache = kept; cache_at = _now(); _nsfw = {}
 	_finish("")
 
 
@@ -220,10 +245,15 @@ static func _result_detail(result: int, code: int) -> String:
 	return "Godot result %d %s (%s), HTTP %d" % [result, name, _result_text(result), code]
 
 
+## Addresses without their query or fragment: signed links carry tokens there, and logs get shared.
+static func _redact(text: String) -> String:
+	return RegEx.create_from_string("(https?://[^\\s?#]+)[?#][^\\s;\\]]*").sub(text, "$1?…", true)
+
+
 ## Every install step and failure goes to the game's log (and the output console) as
 ## "[modchads_modmanager] install <name> <version> (listing <id>): …". Failures are warnings.
 static func _log(item: Dictionary, text: String, failed := false) -> void:
-	var line := "[modchads_modmanager] install %s %s (listing %s): %s" % [str(item.get("name", "")), str(item.get("version", "")), listing_id(item), text]
+	var line := "[modchads_modmanager] install %s %s (listing %s): %s" % [str(item.get("name", "")), str(item.get("version", "")), listing_id(item), _redact(text)]
 	if failed: push_warning(line)
 	print(line)
 
@@ -235,21 +265,62 @@ static func _fail(item: Dictionary, why: String, detail: String, changed: Callab
 	changed.call()
 
 
-## Name keys of every installed mod -> its version (mods that are off count too).
-## Installed mods by name key: {version, author}. Name only (no search aliases: those are for
-## finding listings, not for deciding what is an update of what).
+## Installed mods by name key: {key, version, author, file, source}. Name only (no search aliases: those
+## are for finding listings, not for deciding what is an update of what). `source` is the listing it was
+## installed from, when modManager installed it (source_of). Older copies that don't load are left out.
 static func _installed() -> Dictionary:
 	var out := {}
 	for row: Dictionary in LOADER.pack_rows():
+		if not str(row.get("superseded_by", "")).is_empty(): continue
 		var author := str(row.get("author", ""))
-		out[_key(str(row.title))] = {"version": str(row.version), "author": author}
+		_enter(out, str(row.title), str(row.version), author, str(row.file))
 		var declared: Dictionary = row.get("declared", {}) if row.get("declared") is Dictionary else {}
 		for id: Variant in declared:
 			var info: Variant = declared[id]
-			if info is Dictionary: out[_key(str((info as Dictionary).get("name", "")))] = {"version": str((info as Dictionary).get("version", "")), "author": author}
-	for mod: Dictionary in LOADER.mods: out[_key(str(mod.name))] = {"version": str(mod.version), "author": str(mod.get("author", ""))}
+			if info is Dictionary: _enter(out, str((info as Dictionary).get("name", "")), str((info as Dictionary).get("version", "")), author, str(row.file))
+	for mod: Dictionary in LOADER.mods: _enter(out, str(mod.name), str(mod.version), str(mod.get("author", "")), str(mod.file))
 	out.erase("")
 	return out
+
+
+static func _enter(out: Dictionary, name: String, version: String, author: String, file: String) -> void:
+	out[_key(name)] = {"key": _key(name), "version": version, "author": author, "file": file, "source": source_of(file)}
+
+
+## Which listing each pack came from: file name -> {listing, size, version (the listing's)}, kept in settings.cfg [sources].
+## Names and authors on the site are only labels, so a mod installed here takes updates from its own
+## listing alone.
+static func _remember_source(path: String, item: Dictionary) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(_settings_path())
+	cfg.set_value("sources", path.get_file(), {"listing": listing_id(item), "size": _size_of(path), "version": str(item.get("version", ""))})
+	DirAccess.make_dir_recursive_absolute(_settings_path().get_base_dir())
+	cfg.save(_settings_path())
+	_sources = {}; _sources_read = false
+
+
+static var _sources: Dictionary = {}
+static var _sources_read := false
+
+
+## The id of the listing an installed pack came from, or "" when modManager didn't install it (or
+## the file was swapped for another since: its size differs).
+static func source_of(file: String) -> String:
+	if not _sources_read:
+		_sources_read = true
+		var cfg := ConfigFile.new()
+		if cfg.load(_settings_path()) == OK and cfg.has_section("sources"):
+			for key: String in cfg.get_section_keys("sources"): _sources[key] = cfg.get_value("sources", key)
+	var entry: Variant = _sources.get(file)
+	if not entry is Dictionary: return ""
+	for row: Dictionary in LOADER.packs:
+		if str(row.file) == file and _size_of(str(row.path)) == int((entry as Dictionary).get("size", -1)): return str((entry as Dictionary).get("listing", ""))
+	return ""
+
+
+static func _size_of(path: String) -> int:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_length() if f != null else -1
 
 
 ## Whether a listing's author is one of the authors of an installed mod. The installed field can
@@ -274,25 +345,55 @@ static func _key(text: String) -> String:
 	return out
 
 
-## The cached listing with the same name, an author of the installed mod (same_author) and a newer
-## version than `mine`, or {}.
-static func newer_listing(name: String, mine: String, author: String) -> Dictionary:
-	var k := _key(name)
-	if k.is_empty(): return {}
+## Whether an installed mod (an _installed() entry) is this listing's. Installed from here: only its own
+## listing. Otherwise the listing's author must be one of the mod's, and the listing must have the mod's
+## name or be what its file is named after (many packs call themselves something else than their
+## listing); or the file has the exact name an install of this very listing and version gives it.
+static func _is_mine(item: Dictionary, entry: Dictionary) -> bool:
+	if not str(entry.source).is_empty(): return str(entry.source) == listing_id(item)
+	if str(entry.file) == standard_name(item): return true
+	if not same_author(str(item.get("author", "")), str(entry.author)): return false
+	return (not str(entry.key).is_empty() and entry.key == _key(str(item.get("name", "")))) or not _version_in_name(item, str(entry.file)).is_empty()
+
+
+## The version in a file name standard_name() gives this listing's packs, "" for any other file.
+static func _version_in_name(item: Dictionary, file: String) -> String:
+	var start := _slug(item) + "-v"
+	if not file.begins_with(start) or file.get_extension().to_lower() != "pck": return ""
+	var version := file.get_basename().substr(start.length())
+	return version if version == "Unversioned" or version.left(1).is_valid_int() else ""
+
+
+## The version of a listing the player has: the pack's own, or the listing's when it was installed if
+## that is newer (some packs carry an older number than their listing, which would offer the same
+## update for ever).
+static func _version_mine(item: Dictionary, entry: Dictionary) -> String:
+	var mine := str(entry.version)
+	var listed := ""
+	if not str(entry.source).is_empty(): listed = str((_sources.get(str(entry.file), {}) as Dictionary).get("version", ""))
+	if listed.is_empty(): listed = _version_in_name(item, str(entry.file))
+	return listed if not listed.is_empty() and LOADER.version_older(mine, listed) else mine
+
+
+## The cached listing that updates an installed mod to a newer version, or {} (_is_mine, _version_mine).
+static func newer_listing(name: String, mine: String, author: String, file := "") -> Dictionary:
+	var entry := {"key": _key(name), "version": mine, "author": author, "file": file, "source": source_of(file) if not file.is_empty() else ""}
 	for item: Dictionary in cache:
-		if _key(str(item.get("name", ""))) != k or not same_author(str(item.get("author", "")), author): continue
-		if LOADER.version_older(mine, str(item.get("version", ""))) and not FILTER.hard_blocked(item): return item
+		if not _is_mine(item, entry): continue
+		if LOADER.version_older(_version_mine(item, entry), str(item.get("version", ""))) and not FILTER.hard_blocked(item) and not hidden_by_choice(item): return item
 	return {}
 
 
-## "new", "newer" (you have an older one) or "have"; with the version you have. Only a listing with
-## the same name and an author of the installed mod counts as yours.
+## "new", "newer" (you have an older one) or "have"; with the version you have (_is_mine).
 static func _status(item: Dictionary, installed: Dictionary) -> Array:
-	var k := _key(str(item.get("name", "")))
-	if installed.has(k) and same_author(str(item.get("author", "")), str(installed[k].author)):
-		var mine := str(installed[k].version)
-		return ["newer" if LOADER.version_older(mine, str(item.get("version", ""))) else "have", mine]
-	return ["new", ""]
+	var best := ""; var found := false
+	for entry: Dictionary in installed.values():
+		if not _is_mine(item, entry): continue
+		var mine := _version_mine(item, entry)
+		if not found or LOADER.version_older(best, mine): best = mine
+		found = true
+	if not found: return ["new", ""]
+	return ["newer" if LOADER.version_older(best, str(item.get("version", ""))) else "have", best]
 
 
 func fill() -> void:
@@ -313,9 +414,12 @@ func fill() -> void:
 	var installed := _installed()
 	var q := query.strip_edges().to_lower()
 	var newer: Array = []; var rest: Array = []
+	hidden_nsfw = 0
 	for item: Dictionary in cache:
 		# Recheck even a restored or modified cache.
 		if FILTER.hard_blocked(item): continue
+		if hidden_by_choice(item):
+			hidden_nsfw += 1; continue
 		if not q.is_empty():
 			var text := " ".join(PackedStringArray([str(item.get("name", "")), str(item.get("short_description", "")), str(item.get("author", "")), str(item.get("search_aliases", ""))])).to_lower()
 			var ok := true
@@ -371,6 +475,7 @@ func _heading(text: String, detail: String) -> void:
 ## "" when a one-click install or update is allowed, else why not (shown under the button).
 static func install_check(item: Dictionary) -> String:
 	if FILTER.hard_blocked(item): return "Not available."
+	if hidden_by_choice(item): return "NSFW mods are off."
 	var pck := _pck(item)
 	if pck.is_empty(): return "No .pck download: get it from its page."
 	var host := _host_of(str(pck.url))
@@ -384,7 +489,8 @@ static func install_check(item: Dictionary) -> String:
 	var state := str((review as Dictionary).get("state", "not_reviewed")) if review is Dictionary else "not_reviewed"
 	if state == "red_flag": return "The site's security check red-flagged it: read its page first."
 	if state == "not_reviewed": return "The site hasn't checked this download yet: get it from its page."
-	if state in BAD_REVIEWS and not allow_pone: return "The site's security check found issues: read its page first."
+	if state in BAD_REVIEWS and not allow_findings: return "The site's security check found issues: read its page first. To install such mods here, allow them at the bottom of Browse online."
+	if not state in OPEN_REVIEWS and not state in BAD_REVIEWS: return "This menu doesn't know the site's security result (%s): get it from its page." % state.left(40)
 	return ""
 
 
@@ -393,7 +499,7 @@ static func install_check(item: Dictionary) -> String:
 static func review_note(item: Dictionary) -> String:
 	var review: Variant = item.get("security_review", {})
 	if not review is Dictionary: return ""
-	if not str((review as Dictionary).get("state", "not_reviewed")) in ["incomplete", "stale", "not_reviewed"]: return ""
+	if not str((review as Dictionary).get("state", "not_reviewed")) in ["incomplete", "stale", "failed", "not_reviewed"]: return ""
 	var reason: Variant = (review as Dictionary).get("reason")
 	if reason is String and not (reason as String).strip_edges().is_empty():
 		var text := (reason as String).strip_edges().replace("\n", " ")
@@ -502,6 +608,10 @@ func _listing(item: Dictionary, status: Array) -> void:
 		"newer": _badge(badges, "You have %s" % status[1], STYLE.MINT)
 	var made_for := str(item.get("game_version", ""))
 	if not made_for.is_empty() and made_for != LOADER.game_version(): _badge(badges, "Made for game %s" % made_for, STYLE.FAINT)
+	if status[0] != "have":
+		if COMPAT.listing_broken(id, str(item.get("version", ""))): _badge(badges, "Broken on this game version", STYLE.CORAL)
+		for c: Dictionary in COMPAT.listing_clashes(id, str(item.get("version", ""))):
+			_badge(badges, "Doesn't work with %s%s" % [c.name, "" if c.on else " (off)"], STYLE.CORAL if c.on else STYLE.FAINT)
 	var unchecked := review_note(item)
 	if not unchecked.is_empty():
 		var about := STYLE.label(unchecked, "Faint", maxi(11, fs - 6)); about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -534,7 +644,11 @@ static func press_install(host: Node, item: Dictionary, changed: Callable) -> vo
 	var pck := _pck(item)
 	if _now() - float(armed.get(id, -100.0)) >= ARM_SECONDS:
 		armed[id] = _now()
-		Settings.message = "Press again to download %s %s by %s from %s. It is installed only if it is the exact file mods.pones.top checked." % [str(item.get("name", "")), str(item.get("version", "")), str(item.get("author", "Anonymous")), _host_of(str(pck.url))]
+		var review: Variant = item.get("security_review", {})
+		var state := str((review as Dictionary).get("state", "not_reviewed")) if review is Dictionary else "not_reviewed"
+		Settings.message = "Press again to install %s %s by %s from %s. %s%s" % [str(item.get("name", "")), str(item.get("version", "")), str(item.get("author", "Anonymous")), _host_of(str(pck.url)),
+			str((REVIEW.get(state, ["Security check: %s" % state]) as Array)[0]), "." if state == "no_findings" else ", so it isn't confirmed safe."]
+		Settings.message += compat_note(item)
 		changed.call()
 		var tree := host.get_tree()
 		if tree != null:
@@ -543,6 +657,14 @@ static func press_install(host: Node, item: Dictionary, changed: Callable) -> vo
 		return
 	armed.erase(id)
 	download(host, item, changed)
+
+
+## What the first press adds when the mod is known not to work here ("" when nothing is known).
+static func compat_note(item: Dictionary) -> String:
+	var version := str(item.get("version", ""))
+	var out := " It is broken on this game version." if COMPAT.listing_broken(listing_id(item), version) else ""
+	for c: Dictionary in COMPAT.listing_clashes(listing_id(item), version): out += " It doesn't work with %s, which you have%s." % [c.name, "" if c.on else " (switched off)"]
+	return out
 
 
 static func _mods_dir() -> String:
@@ -556,7 +678,8 @@ static func _mods_dir() -> String:
 
 ## Install / Update, after the second press:
 ## 1. the site's review reports for this listing (GET /api/mods/<id>/security-review): the sha256 of
-##    the file it checked for the current release (_reviewed_sha); none means no install;
+##    this exact file in the release the list shows (_pick_report); none, or a bad verdict, means no
+##    install. That request follows no redirect, so only the site itself can name the hash;
 ## 2. a GitHub release page is resolved to its .pck through GitHub's API (_resolve_release);
 ## 3. the download, following redirects itself and checking every hop with host_ok (_fetch);
 ## 4. a Godot pack whose sha256 is the reviewed one, else nothing is installed (_downloaded);
@@ -566,29 +689,27 @@ static func download(host: Node, item: Dictionary, changed: Callable) -> void:
 	var pck := _pck(item)
 	var id := listing_id(item)
 	installing[id] = "Checking the site's review…"; changed.call()
-	var http := HTTPRequest.new(); http.timeout = 30.0; http.body_size_limit = 4 * 1024 * 1024; http.max_redirects = 3
+	var http := HTTPRequest.new(); http.timeout = 30.0; http.body_size_limit = 4 * 1024 * 1024; http.max_redirects = 0
 	host.add_child(http)
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		http.queue_free()
 		var why := ""
 		var shas: Array = []
-		if result != HTTPRequest.RESULT_SUCCESS: why = "could not reach mods.pones.top (%s)" % _result_text(result)
+		if code >= 300 and code < 400: why = "mods.pones.top sent the review request elsewhere, which isn't allowed"
+		elif result != HTTPRequest.RESULT_SUCCESS: why = "could not reach mods.pones.top (%s)" % _result_text(result)
 		elif code == 429: why = "mods.pones.top is busy: try again in a minute"
 		elif code != 200: why = "mods.pones.top answered %d for its review" % code
 		else:
-			var reports := _reviewed_files(JSON.parse_string(body.get_string_from_utf8()))
-			var listed := str(pck.get("listed", pck.url))
-			for r: Dictionary in reports:
-				if str(r.url) == listed or str(r.resolved) == listed or str(r.resolved) == str(pck.url): shas = [r.sha]; break
-			if not shas.is_empty(): _log(item, "site review of %s: expect sha256 %s" % [listed, shas[0]])
-			else:
-				shas = reports.map(func(r: Dictionary) -> String: return str(r.sha))
-				if not shas.is_empty(): _log(item, "no review names %s; accept any reviewed file of this release: %s" % [listed, ", ".join(PackedStringArray(shas))])
-			if shas.is_empty():
-				var note := review_note(item).trim_suffix(".")
-				why = "the site has no review of this release's file: use Open page" + (" (%s)" % note if not note.is_empty() else "")
+			var report := _pick_report(_reviewed_files(JSON.parse_string(body.get_string_from_utf8())), item, pck)
+			why = str(report.why)
+			if why.is_empty():
+				shas = [report.sha]
+				_log(item, "site review of %s (%s): expect sha256 %s" % [str(pck.get("listed", pck.url)), report.state, report.sha])
 		if not why.is_empty():
 			_fail(item, why, "security-review request: " + _result_detail(result, code), changed); return
+		var have := _have_file(str(shas[0]), _mods_dir().path_join(standard_name(item)))
+		if not have.is_empty():
+			_already(item, have); changed.call(); return
 		if pck.has("release"):
 			installing[id] = "Finding the download…"; changed.call()
 			_resolve_release(host, item, pck, shas, changed)
@@ -600,9 +721,39 @@ static func download(host: Node, item: Dictionary, changed: Callable) -> void:
 		http.queue_free(); _fail(item, "could not reach mods.pones.top", "request() error %d %s" % [err, error_string(err)], changed)
 
 
-## Every file the site checked for the listing's current release: [{url, resolved, sha}] (sha =
-## 64 hex digits, lower case). A listing with several downloads (a .pck and a .zip) has one report
-## per download, so download() picks the report for the link it is fetching.
+## The report to install by: {sha, state, why}. It must name the exact download (`pck`) in the very
+## release the list shows, and its own verdict must allow an install; else `why` says what is wrong.
+static func _pick_report(reports: Array, item: Dictionary, pck: Dictionary) -> Dictionary:
+	var listed := str(pck.get("listed", pck.url))
+	var mine := reports.filter(func(r: Dictionary) -> bool: return str(r.url) == listed)
+	if mine.is_empty():
+		var note := review_note(item).trim_suffix(".")
+		return {"sha": "", "state": "", "why": "the site has no review of this exact file: use Open page" + (" (%s)" % note if not note.is_empty() else "")}
+	var fresh := mine.filter(func(r: Dictionary) -> bool: return r.fresh)
+	var report: Dictionary = fresh[0] if not fresh.is_empty() else mine[0]
+	var same := true
+	if _is_number(item.get("revision")) and _is_number(report.revision): same = int(item.revision) == int(report.revision)
+	else: same = _plain_version(str(item.get("version", ""))) == _plain_version(str(report.version))
+	var why := ""
+	if not same: why = "the listing changed since this list was loaded: press Refresh in Browse online and try again"
+	elif report.state == "red_flag" or report.status == "clamav_detected": why = "the site's security check red-flagged this file"
+	elif report.state in BAD_REVIEWS and not allow_findings: why = "the site's security check found issues in this file: read its page first"
+	elif report.state == "not_reviewed": why = "the site hasn't checked this file yet: use Open page"
+	elif not report.state in OPEN_REVIEWS and not report.state in BAD_REVIEWS: why = "this menu doesn't know the site's security result for this file (%s)" % str(report.state).left(40)
+	return {"sha": report.sha, "state": report.state, "why": why}
+
+
+static func _is_number(value: Variant) -> bool:
+	return value is int or value is float
+
+
+static func _plain_version(text: String) -> String:
+	return text.strip_edges().to_lower().trim_prefix("v")
+
+
+## Every file the site checked for the listing's current release: [{url, sha, state, status, version,
+## revision, fresh}] (sha = 64 hex digits, lower case). A listing with several downloads (a .pck and
+## a .zip) has one report per download; _pick_report() finds the right one.
 static func _reviewed_files(data: Variant) -> Array:
 	var out: Array = []
 	if not data is Dictionary: return out
@@ -615,7 +766,9 @@ static func _reviewed_files(data: Variant) -> Array:
 		var hex := true
 		for c in sha:
 			if not ((c >= "0" and c <= "9") or (c >= "a" and c <= "f")): hex = false; break
-		if hex: out.append({"url": str((r as Dictionary).get("url", "")), "resolved": str((r as Dictionary).get("resolved_url", "")), "sha": sha})
+		if hex: out.append({"url": str((r as Dictionary).get("url", "")), "sha": sha,
+			"state": str((r as Dictionary).get("state", "")), "status": str((r as Dictionary).get("status", "")), "version": str((r as Dictionary).get("version", "")),
+			"revision": (r as Dictionary).get("revision"), "fresh": (r as Dictionary).get("fresh") == true})
 	return out
 
 
@@ -692,7 +845,7 @@ static func _fetch(host: Node, item: Dictionary, url: String, shas: Array, part:
 			var next := _location(headers, url)
 			if hops >= MOST_HOPS or next.is_empty():
 				DirAccess.remove_absolute(part)
-				_fail(item, "too many redirects" if hops >= MOST_HOPS else "a redirect without an address", "hop %d %s: %s; headers: %s" % [hops, url, _result_detail(result, code), " | ".join(headers)], changed); return
+				_fail(item, "too many redirects" if hops >= MOST_HOPS else "a redirect without an address", "hop %d %s: %s; headers sent: %s" % [hops, url, _result_detail(result, code), ", ".join(PackedStringArray(Array(headers).map(func(h: String) -> String: return h.get_slice(":", 0))))], changed); return
 			_log(item, "redirect %d -> %s" % [code, next])
 			_fetch(host, item, next, shas, part, hops + 1, changed); return
 		_downloaded(item, part, shas, result, code); changed.call())
@@ -713,6 +866,25 @@ static func _location(headers: PackedStringArray, from: String) -> String:
 	return ""
 
 
+## The path of a pack in the player's mods folders that is this exact file (sha256), or "". With `only`,
+## just that path is looked at (before a download); otherwise every pack of the downloaded file's size.
+static func _have_file(sha: String, only := "", size := -1) -> String:
+	if not only.is_empty(): return only if FileAccess.file_exists(only) and FileAccess.get_sha256(only).to_lower() == sha else ""
+	for pack: Dictionary in LOADER.packs:
+		var path := str(pack.path)
+		if bool(pack.get("bundled", false)) or path.is_empty() or _size_of(path) != size: continue
+		if FileAccess.get_sha256(path).to_lower() == sha: return path
+	return ""
+
+
+## Nothing to install: the player has this exact file. From now on it belongs to this listing.
+static func _already(item: Dictionary, path: String) -> void:
+	_remember_source(path, item)
+	installing[listing_id(item)] = "You already have this"
+	_log(item, "already in the mods folder as %s, nothing changed" % path.get_file())
+	Settings.message = "You already have %s: %s is the same file." % [str(item.get("name", "")), path.get_file()]
+
+
 static func _downloaded(item: Dictionary, part: String, shas: Array, result: int, code: int) -> void:
 	var id := listing_id(item)
 	var why := ""
@@ -729,6 +901,9 @@ static func _downloaded(item: Dictionary, part: String, shas: Array, result: int
 		if magic != "GDPC": why = "the file is not a Godot mod pack"
 		elif not got in shas: why = "the file isn't the one mods.pones.top checked (it may have changed since): use Open page"
 	if why.is_empty():
+		var have := _have_file(str(shas[0]), "", _size_of(part))
+		if not have.is_empty():
+			DirAccess.remove_absolute(part); _already(item, have); return
 		why = _place(part, item)
 		if not why.is_empty(): detail += ", saving as %s" % standard_name(item)
 	if not why.is_empty():
@@ -741,19 +916,24 @@ static func _downloaded(item: Dictionary, part: String, shas: Array, result: int
 		Settings.message = "Installed %s as %s (the exact file mods.pones.top checked). Restart the game to load it." % [str(item.get("name", "")), standard_name(item)]
 
 
-## Files this session installed (name -> true): a second install of the same file may replace it.
+## Files this session installed (full path -> listing id): the same listing may replace its own file.
 static var placed: Dictionary = {}
 
 
-## <name>-v<version>.pck from the listing: lower case, letters and digits, - between words
-## ("modChad's modManager" 1.1.1 -> modchads-modmanager-v1.1.1.pck).
-static func standard_name(item: Dictionary) -> String:
+## The <name> part of standard_name().
+static func _slug(item: Dictionary) -> String:
 	var slug := ""
 	for c in str(item.get("name", "")).to_lower().replace("'", "").replace("’", ""):
 		slug += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") else "-"
 	while slug.contains("--"): slug = slug.replace("--", "-")
 	slug = slug.trim_prefix("-").trim_suffix("-")
-	if slug.is_empty(): slug = "mod-" + listing_id(item)
+	return slug if not slug.is_empty() else "mod-" + listing_id(item)
+
+
+## <name>-v<version>.pck from the listing: lower case, letters and digits, - between words
+## ("modChad's modManager" 1.1.1 -> modchads-modmanager-v1.1.1.pck).
+static func standard_name(item: Dictionary) -> String:
+	var slug := _slug(item)
 	var version := ""
 	for c in str(item.get("version", "")).strip_edges().trim_prefix("v").trim_prefix("V"):
 		version += c if (c >= "a" and c <= "z") or (c >= "A" and c <= "Z") or (c >= "0" and c <= "9") or c in [".", "-", "_"] else "-"
@@ -764,32 +944,39 @@ static func standard_name(item: Dictionary) -> String:
 
 
 ## Puts the checked download in place as standard_name(). A file already there is replaced only if
-## it is this same mod (the loader's row for it has the listing's name and author, or this session
-## put it there); it is set aside first and put back if anything fails, so no pack is ever lost.
+## it is this same mod (_same_mod_file); it is set aside first and put back if anything fails, so no pack is ever lost.
 ## "" when done, else why not.
 static func _place(part: String, item: Dictionary) -> String:
 	var name := standard_name(item)
 	var final := part.get_base_dir().path_join(name)
 	if not FileAccess.file_exists(final):
 		if DirAccess.rename_absolute(part, final) != OK: return "could not save it in the mods folder"
-		placed[name] = true
+		placed[final.simplify_path()] = listing_id(item); _remember_source(final, item)
 		return ""
-	if not _same_mod_file(name, item): return "a different mod already uses the file name %s" % name
+	if not _same_mod_file(final, item): return "a different mod already uses the file name %s" % name
 	var aside := part.get_base_dir().path_join(".modmanager-replaced-%d.bak" % Time.get_ticks_usec())
 	if DirAccess.rename_absolute(final, aside) != OK: return "could not move the old %s aside" % name
 	if DirAccess.rename_absolute(part, final) != OK:
-		DirAccess.rename_absolute(aside, final)
+		if DirAccess.rename_absolute(aside, final) != OK:
+			return "could not save it in the mods folder, and the old file is now called %s there: rename it back to %s" % [aside.get_file(), name]
 		return "could not save it in the mods folder (the old file is unchanged)"
 	DirAccess.remove_absolute(aside)
-	placed[name] = true
+	placed[final.simplify_path()] = listing_id(item); _remember_source(final, item)
 	return ""
 
 
-static func _same_mod_file(name: String, item: Dictionary) -> bool:
-	if placed.has(name): return true
-	for row: Dictionary in LOADER.pack_rows():
-		if str(row.file) != name: continue
-		return _key(str(row.title)) == _key(str(item.get("name", ""))) and same_author(str(item.get("author", "")), str(row.get("author", "")))
+## Whether the file at `final` is this listing's mod: installed from it (this session or earlier), or,
+## when its source isn't known, the loader's row for that exact path has the listing's author (the file
+## name already is the listing's own, and a pack can call itself something else).
+static func _same_mod_file(final: String, item: Dictionary) -> bool:
+	var at := final.simplify_path()
+	if placed.has(at): return str(placed[at]) == listing_id(item)
+	for pack: Dictionary in LOADER.packs:
+		if bool(pack.get("bundled", false)) or str(pack.get("path", "")).simplify_path() != at: continue
+		var source := source_of(str(pack.file))
+		if not source.is_empty(): return source == listing_id(item)
+		for row: Dictionary in LOADER.pack_rows():
+			if row.file == pack.file: return same_author(str(item.get("author", "")), str(row.get("author", "")))
 	return false
 
 
@@ -815,36 +1002,43 @@ func _open_browser(url: String) -> void:
 
 
 func _footer() -> void:
-	_pone_line()
+	_switches()
 	if hidden_flag > 0:
 		_card("Hidden: %d %s that the site's security check red-flagged. Red-flagged listings are never offered here." % [hidden_flag, "listing" if hidden_flag == 1 else "listings"], STYLE.CORAL)
 	if hidden_filter > 0:
-		_card("Hidden by the content filter: %d %s (adult, or about fillies, foals or colts). The site doesn't rate its listings, so this goes by their text. Your installed mods are not affected." % [hidden_filter, "listing" if hidden_filter == 1 else "listings"], STYLE.FAINT)
+		_card("Always hidden: %d %s (mods about fillies, foals or colts, and blocked ones). Your installed mods are not affected." % [hidden_filter, "listing" if hidden_filter == 1 else "listings"], STYLE.FAINT)
 
 
-## "Downloads from u.pone.rs" switch: Allow needs two presses (ARM_SECONDS), Stop one.
-func _pone_line() -> void:
+## The player's three switches, all off by default: Allow needs two presses (ARM_SECONDS), Stop one.
+func _switches() -> void:
+	_switch_line("nsfw", show_nsfw, "NSFW mods", "The site doesn't rate its listings, so this goes by their text and can miss some." + (" Hidden now: %d." % hidden_nsfw if hidden_nsfw > 0 else ""),
+		"NSFW mods are shown.", func(on: bool) -> void: show_nsfw = on; shown = PAGE_SIZE)
+	_switch_line("pone", allow_pone, "Downloads from u.pone.rs", "Packs from there aren't checked the same way as GitHub ones.",
+		"Downloads from u.pone.rs allowed. Only install packs you trust.", func(on: bool) -> void: allow_pone = on)
+	_switch_line("findings", allow_findings, "Mods with security findings", "The site's check found something in these. Read a mod's page before you install it.",
+		"Mods with security findings allowed. Read a mod's page before you install it.", func(on: bool) -> void: allow_findings = on)
+
+
+func _switch_line(id: String, on: bool, title: String, about: String, allowed: String, change: Callable) -> void:
 	var fs: int = page.font_size
 	var panel := PanelContainer.new()
-	var tint: Color = STYLE.CORAL if allow_pone else STYLE.LILAC
+	var tint: Color = STYLE.CORAL if on else STYLE.LILAC
 	panel.add_theme_stylebox_override("panel", STYLE.rounded(STYLE.box(Color(tint, 0.08), Color(tint, 0.3), 1, 14, 14, 10)))
 	body.add_child(panel)
 	var line := HBoxContainer.new(); line.add_theme_constant_override("separation", 10); panel.add_child(line)
-	var text := ("Downloads from u.pone.rs: allowed. Listings with security findings can be installed too." if allow_pone
-		else "Downloads from u.pone.rs: off.") + " Packs from there aren't checked the same way as GitHub ones."
-	var label := STYLE.label(text, "", fs - 4); label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var label := STYLE.label("%s: %s. %s" % [title, "on" if on else "off", about], "", fs - 4); label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; label.size_flags_vertical = Control.SIZE_SHRINK_CENTER; line.add_child(label)
-	var armed := not allow_pone and _now() - _pone_armed_at < ARM_SECONDS
-	var flip: Button = page._button(line, "Stop" if allow_pone else ("Press again" if armed else "Allow"), func() -> void:
-		if allow_pone:
-			allow_pone = false; _save_settings()
-			Settings.message = "Downloads from u.pone.rs are off again."
-		elif _now() - _pone_armed_at < ARM_SECONDS:
-			allow_pone = true; _pone_armed_at = -100.0; _save_settings()
-			Settings.message = "Downloads from u.pone.rs allowed. Only install packs you trust."
+	var waiting := not on and _now() - float(_switch_armed.get(id, -100.0)) < ARM_SECONDS
+	var flip: Button = page._button(line, "Stop" if on else ("Press again" if waiting else "Allow"), func() -> void:
+		if on:
+			change.call(false); _save_settings()
+			Settings.message = "%s: off again." % title
+		elif _now() - float(_switch_armed.get(id, -100.0)) < ARM_SECONDS:
+			_switch_armed.erase(id); change.call(true); _save_settings()
+			Settings.message = allowed
 		else:
-			_pone_armed_at = _now()
-			Settings.message = "Press Allow again to allow downloads from u.pone.rs."
+			_switch_armed[id] = _now()
+			Settings.message = "Press Allow again to allow this: %s." % title
 		fill())
 	flip.add_theme_font_size_override("font_size", fs - 4); flip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 

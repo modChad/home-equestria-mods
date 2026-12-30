@@ -50,3 +50,5 @@ fishing/logs/
 # Cloudominium Debug: internal tool
 cloudominium_debug/
 release_packs/cloudominium-debug-*.pck
+# modManager: other people's mods, downloaded for the compatibility survey
+modchads_modmanager/external_mods_for_modcheck/
