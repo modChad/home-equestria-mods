@@ -7,7 +7,6 @@ extends Node
 ## A note Mod Reloader left behind (its own data folder) is honoured too, once, if Mod Reloader is
 ## not running to take it.
 
-const SAVES := preload("res://world/game_saves.gd")
 const CATALOGUE := preload("res://world/saves/save_catalogue.gd")
 const TITLE := "res://world/ui/title_screen.gd"
 const ID := "modchads_modmanager"
@@ -57,8 +56,11 @@ func _on_title(title: Node) -> void:
 	var entry := _find_entry(want)
 	if entry.is_empty():
 		_fail(title, "no save found"); return
-	if not SAVES.stage(entry):
-		_fail(title, "save would not stage: %s" % SAVES.last_problem); return
+	# Saving is needed only for a requested resume. The title retains the
+	# script holding the pending world until the game scene takes it.
+	var saves: GDScript = title.call("_save_api") if title.has_method("_save_api") else load("res://world/game_saves.gd")
+	if saves == null or not saves.stage(entry):
+		_fail(title, "save would not stage: %s" % (saves.last_problem if saves != null else "missing save service")); return
 	title.set("_staged", true)
 	if title.has_method("_trip_of"): title.set("_destination", title.call("_trip_of", entry))
 	title.call("enter_game")
@@ -66,7 +68,7 @@ func _on_title(title: Node) -> void:
 
 ## The save the note names (matched by path), else the newest save of all.
 static func _find_entry(want: Dictionary) -> Dictionary:
-	var entries := SAVES.catalogue()
+	var entries := CATALOGUE.catalogue()
 	var path := str(want.get("path", ""))
 	if not path.is_empty():
 		for entry: Dictionary in entries:

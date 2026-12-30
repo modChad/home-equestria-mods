@@ -12,7 +12,7 @@
 - A following Celestia stopped outside the balloon's entrance in game. In a cut-down test she boarded fine, so the real cause is unconfirmed. A guess: her taller navigation clearance keeps her route away from the ramp. Balloon Boarding works around it.
 
 ### Princess open wings unfitted
-- Celestia's and Luna's open-wing bones (`pony_WingBase_*`) weren't fitted with the rest of their bodies, so the open wings sit behind the shoulders and above the back. Princess Wings works around it.
+- Celestia's and Luna's open-wing bones (`pony_WingBase_*`) weren't fitted with the rest of their bodies, so the open wings sit behind the shoulders and above the back, and the wing bones (where the game swings the wings from) sit 30–40 cm in front of the wing models, in front of the withers. Pegasus Overhaul works around both (placement merged from the retired Princess Wings; its feathered rig bends the wings from their real root). Still unfitted in 0.3.3.5.
 
 ### Princess mouth mount unfitted
 - On Celestia, the body skeleton's `MOUNT_MOUTH` sits about 34 cm below her head (in her chest), so anything the game places at a princess's mouth will be wrong. The face rig's lip bones are right. Idle Life's tea uses those.

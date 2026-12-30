@@ -19,7 +19,9 @@ extends Node
 ## - VR anti-aliasing: the game uses MSAA 2x in VR on every preset that has MSAA. "Off" sets the
 ##   headset view's msaa_3d to disabled, and again whenever the game re-applies its quality.
 ## When the headset view starts, one line goes to the game's log with the per-eye size, the
-## options in use, the OpenXR runtime and the graphics card, for bug reports.
+## options in use, the OpenXR runtime and the graphics card, for bug reports (also in player
+## builds, which otherwise log only errors and warnings: see _log).
+## Perf log (1.0.2): while in the headset, a performance line every 10 s (see perf_text).
 ##
 ## From Optimare 1.5.5 (skipped when Optimare itself is switched on, so nothing runs twice):
 ## - Lighter princess models: packed game-file replacements, no code (tools/pack.gd).
@@ -87,6 +89,7 @@ var _crowd_fix := false
 
 
 func _ready() -> void:
+	set_process(false)
 	_mods = get_node_or_null("/root/Mods")
 	_quality = get_node_or_null("/root/Quality")
 	_load_config()
@@ -118,6 +121,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_perf_stop()
 	if _ui != null: _ui.call("detach_all")
 	var view := _xr_view()
 	if view != null:
@@ -207,7 +211,7 @@ func _apply_scale() -> void:
 	if is_equal_approx(float(iface.get("render_target_size_multiplier")), scale): _applied_scale = scale; return
 	iface.set("render_target_size_multiplier", scale)
 	_applied_scale = scale
-	print("[optimare_vr] headset resolution set to %d%%" % roundi(scale * 100.0))
+	_log("headset resolution set to %d%%" % roundi(scale * 100.0))
 
 
 func _game_msaa() -> int:
@@ -244,13 +248,98 @@ func _apply_view() -> void:
 func _watch() -> void:
 	var view := _xr_view()
 	if view == null:
+		if _in_headset: _perf_stop()
 		_in_headset = false
 		_apply_scale()   # a change made on the title screen still lands before the headset view starts
 		return
 	_apply_view()
 	if not _in_headset:
 		_in_headset = true
-		print("[optimare_vr] ", status_text())
+		_log(status_text())
+		_perf_start(view)
+	elif _perf_view != view:
+		_perf_start(view)   # the game swapped the headset viewport (spectator mode)
+
+
+## Player builds switch print() off (world/debug/log_level.gd sets Engine.print_to_stdout false
+## unless debug mode is on), so a tester's godot.log would never show these lines (1.0.1). Printing
+## is switched on for the one line and put back.
+func _log(text: String) -> void:
+	var was := Engine.print_to_stdout
+	Engine.print_to_stdout = true
+	print("[optimare_vr] ", text)
+	Engine.print_to_stdout = was
+
+
+# ---------------------------------------------------------------- perf log (1.0.2)
+## While the headset view runs, one line every PERF_EVERY_S seconds goes to godot.log (via _log,
+## so player builds show it too): average fps and the headset's refresh rate, average and worst
+## frame time, frames over 50 ms, the headset view's GPU and render-thread CPU time (Godot's
+## viewport render timer, switched on only while in VR), Godot's script and physics timers (those
+## hold the WORST step of the last second, not an average: see Optimare 1.4.0), the per-eye size,
+## draw calls, preset and pony count. Desktop gets nothing. GPU time close to the frame time means
+## graphics-bound (lower the headset resolution); well under it means the processor is the limit.
+const PERF_EVERY_S := 10.0
+const HITCH_S := 0.05
+var _perf_view: Viewport = null
+var _perf := {}
+
+
+func _perf_start(view: Viewport) -> void:
+	_perf_stop()
+	_perf_view = view
+	RenderingServer.viewport_set_measure_render_time(view.get_viewport_rid(), true)
+	_perf_reset()
+	set_process(true)
+
+
+func _perf_stop() -> void:
+	set_process(false)
+	if is_instance_valid(_perf_view):
+		RenderingServer.viewport_set_measure_render_time(_perf_view.get_viewport_rid(), false)
+	_perf_view = null
+
+
+func _perf_reset() -> void:
+	_perf = {"frames": 0, "time": 0.0, "worst": 0.0, "hitches": 0, "gpu": 0.0, "cpu": 0.0, "gpu_frames": 0,
+		"scripts": 0.0, "physics": 0.0}
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_perf_view) or _perf.is_empty(): set_process(false); return
+	var rid := _perf_view.get_viewport_rid()
+	_perf.frames += 1
+	_perf.time += delta
+	_perf.worst = maxf(_perf.worst, delta)
+	if delta > HITCH_S: _perf.hitches += 1
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+	if gpu > 0.0:
+		_perf.gpu += gpu
+		_perf.cpu += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		_perf.gpu_frames += 1
+	_perf.scripts = maxf(_perf.scripts, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_perf.physics = maxf(_perf.physics, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+	if _perf.time >= PERF_EVERY_S:
+		_log(perf_text())
+		_perf_reset()
+
+
+## One perf line from the last PERF_EVERY_S seconds.
+func perf_text() -> String:
+	var frames := maxi(int(_perf.get("frames", 0)), 1)
+	var time := maxf(float(_perf.get("time", 0.0)), 0.001)
+	var iface := _openxr()
+	var hz := 0.0
+	if iface != null and iface.has_method("get_display_refresh_rate"): hz = float(iface.call("get_display_refresh_rate"))
+	var size := Vector2i(iface.get_render_target_size()) if iface != null else Vector2i.ZERO
+	var gpu_n := int(_perf.get("gpu_frames", 0))
+	var gpu := "GPU %.1f ms, render CPU %.1f ms" % [float(_perf.gpu) / gpu_n, float(_perf.cpu) / gpu_n] if gpu_n > 0 else "GPU n/a"
+	var preset := str(_quality.call("preset_name")) if _quality != null and _quality.has_method("preset_name") else "?"
+	return "perf %.0fs: %.1f fps (headset %s) | frame avg %.1f ms, worst %.0f ms, %d hitches over %.0f ms | %s | worst in a second: scripts %.1f ms, physics %.1f ms | %dx%d per eye at %d%% | %d draw calls | %s | %d ponies" % [
+		time, frames / time, ("%.0f Hz" % hz) if hz > 0.0 else "? Hz", time / frames * 1000.0, float(_perf.worst) * 1000.0,
+		int(_perf.hitches), HITCH_S * 1000.0, gpu, float(_perf.scripts), float(_perf.physics), size.x, size.y,
+		roundi(_applied_scale * 100.0), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), preset,
+		get_tree().get_nodes_in_group("ai_characters").size()]
 
 
 ## For the settings page and the log.

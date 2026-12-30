@@ -1,0 +1,33 @@
+{
+	"overrides": {
+		"milky_way": {
+			"go_to": 1.5,
+			"eat": 1.5,
+			"buy": 1.5,
+			"visit": 2.0,
+			"bench_rest": 2.0,
+			"eat_hayburger": 1.5,
+			"spa_walk_in": 1.5,
+			"buy_cider": 1.0,
+			"read": 0.5,
+			"nap": 0.3,
+			"fish": 0.3,
+			"stargaze": 0.3,
+			"cook": 0,
+			"fetch_mail": 0,
+			"fetch_water": 0,
+			"split_wood": 0,
+			"tend": 0,
+			"fly": 0,
+			"visit_dash": 0,
+			"press_cider": 0,
+			"water_saplings": 0,
+			"work_stand": 0,
+			"buck_apples": 0,
+			"wrap_up_snow": 0,
+			"wrap_up_gardens": 0,
+			"wrap_up_skies": 0,
+			"wrap_up_animals": 0
+		}
+	}
+}

@@ -1,13 +1,93 @@
 {
- "lore": [
-  {
-   "id": "fishing_pier",
-   "scope": "authored",
-   "triggers": ["fish", "fishing", "pier", "dock", "rod", "rods", "canal", "river", "catch", "caught", "bucket", "pail", "bait", "angler"],
-   "viewers": [],
-   "priority": 30,
-   "provenance": "Fishing mod",
-   "text": "There is a wooden fishing pier on the Ponyville canal, with a rack of three fishing rods anyone may borrow and a pail that keeps the catch alive. Trout, perch, carp, catfish and little sunfish live in Ponyville's waters; catfish bite after dark, and there are tales of a golden carp and a catfish that glows under a full moon. If Anon is fishing at the pier and you are nearby or following him, you may join him: you will take a rod from the rack and fish beside him. Anon keeps an Angler's Log of his catches."
-  }
- ]
+	"lore": [
+		{
+			"id": "fishing_pier",
+			"scope": "authored",
+			"triggers": [
+				"fish",
+				"fishing",
+				"pier",
+				"dock",
+				"rod",
+				"rods",
+				"canal",
+				"river",
+				"catch",
+				"caught",
+				"bucket",
+				"pail",
+				"bait",
+				"angler",
+				"lake",
+				"ice",
+				"winter"
+			],
+			"viewers": [],
+			"priority": 30,
+			"provenance": "Fishing mod",
+			"text": "There is a wooden fishing pier on Marigold Lake in Horseville, with a rack of three fishing rods anyone may borrow and a pail that keeps the catch alive. Trout, perch, carp, catfish and little sunfish live in Horseville's waters; catfish bite after dark, and there are tales of a golden carp and a catfish that glows under a full moon. If Anon is fishing at the pier and you are nearby or following him, you may join him: you will take a rod from the rack and fish beside him. In winter the lake freezes hard enough to walk on; then the fishing is through holes cut in the ice near the pier, mostly for perch and trout, and the holes freeze over again each night. Any frozen lake can be fished that way by somepony with a rod of their own. Anon keeps an Angler's Log of his catches, and a board by the pier shows the longest of each fish, his and the ponies'. Close friends of Anon now and then invite him to come fishing with them there."
+		},
+		{
+			"id": "fish_tanks",
+			"scope": "authored",
+			"triggers": [
+				"fish",
+				"tank",
+				"aquarium",
+				"carp",
+				"golden",
+				"catfish",
+				"moonlit",
+				"pet",
+				"buy",
+				"sell",
+				"trade"
+			],
+			"viewers": [],
+			"priority": 30,
+			"provenance": "Fishing mod",
+			"text": "Ponies do not eat fish, but many like to keep them alive as pets in a glass tank at home. The furniture tent at the Horseville market sells tanks for 100 bits. Common fish are worth a few bits; a golden carp, about 40 bits, and a moonlit catfish that glows in the dark, about 35, are prized and hardly ever caught. If you would love one for your tank and Anon is holding it beside you, you may offer to buy it, for no more than is in your purse. If he has none, you may ask him to look out for one."
+		},
+		{
+			"id": "fishing_derby",
+			"scope": "authored",
+			"triggers": [
+				"derby",
+				"fishing",
+				"fish",
+				"competition",
+				"trophy",
+				"legend",
+				"duchess",
+				"comet",
+				"stormsail",
+				"koi",
+				"bait",
+				"rain"
+			],
+			"viewers": [],
+			"priority": 30,
+			"provenance": "Fishing mod",
+			"text": "Once a season Horseville holds a fishing derby at the pier, from ten until four; the winter one is on the ice. The longest fish wins 100 bits and a golden trophy. Anglers tell of three great fish hardly anypony has seen: the Duchess, an old pike of the lakes who comes in the cold months at dawn and dusk; the Silver Comet, a salmon that runs the rivers in spring and autumn rain; and Stormsail, a sailfish of the stormy sea. Fish bite better in the rain and for bread, corn, oats or apple. Koi live only in Cantertown's canals. The furniture tent sells fishing rods for 60 bits and garden ponds for 80, and Golden Harvest at the market buys fish. Flustershy sometimes needs fish for the otters and the bear she looks after."
+		},
+		{
+			"id": "everfree_lake",
+			"scope": "authored",
+			"triggers": [
+				"everfree",
+				"lake",
+				"timberpike",
+				"eel",
+				"ghost",
+				"grimfin",
+				"spooky",
+				"fishing",
+				"fish"
+			],
+			"viewers": [],
+			"priority": 30,
+			"provenance": "Fishing mod",
+			"text": "There is a dark lake in the Everfree Forest, on the way from Horseville to the Castle of the Two Sisters. Most ponies keep away from it. After dark strange fish bite there: the timberpike, made of bark and moss like a timberwolf; the lantern eel, which carries a little light; and the ghost carp, whose bones you can see. The oldest thing in it is a one-eyed sturgeon called Old Grimfin."
+		}
+	]
 }

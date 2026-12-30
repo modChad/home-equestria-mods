@@ -18,11 +18,24 @@ const MAGIC_HOLD := preload("res://mods/fishing/magic_hold.gd")
 const TYPING_GUARD := preload("res://mods/fishing/typing_guard.gd")
 const PIER_FOOTING := preload("res://mods/fishing/pier_footing.gd")
 const WATER_RELEASE := preload("res://mods/fishing/water_release.gd")
+const TANKS := preload("res://mods/fishing/tanks.gd")
+const ICE := preload("res://mods/fishing/ice.gd")
+const OWN_ROD := preload("res://mods/fishing/own_rod.gd")
+const ROD_PLAY := preload("res://mods/fishing/rod_play.gd")
+const STAND := preload("res://mods/fishing/stand.gd")
+const PROPS := preload("res://mods/fishing/props.gd")
+const DERBY := preload("res://mods/fishing/derby.gd")
+const BOARD := preload("res://mods/fishing/board.gd")
+const REQUESTS := preload("res://mods/fishing/requests.gd")
+const FISH_BUYER := preload("res://mods/fishing/fish_buyer.gd")
+const HOME_TANKS := preload("res://mods/fishing/home_tanks.gd")
+const INVITES := preload("res://mods/fishing/invites.gd")
+const PONDS := preload("res://mods/fishing/ponds.gd")
 const COMPANIONS := preload("res://mods/fishing/companions.gd")
 const GAME_COMPANIONS := "res://world/minigames/fishing/fishing_companions.gd"
 ## Ponies who like fish (so the favour system has them ask for it): Big Mac and Spike, and
-## Fluttershy for her animals (her dislike of fish is lifted while the mod is on).
-const FISH_FANS := ["big_mcintosh", "spike", "fluttershy"]
+## Flustershy for her animals (her dislike of fish is lifted while the mod is on).
+const FISH_FANS := ["big_mcintosh", "spike", "flustershy"]
 var angler_log: Node3D
 var reactions: RefCounted
 var _taste_undo: Dictionary = {}
@@ -34,7 +47,20 @@ var _rods: Dictionary = {}   # rod -> {old_line, line, feedback}
 var _watch: Node             # at the end of the root, so its _input runs before the game's
 var _busy: Dictionary = {}   # rod -> true while a keep/release animation plays
 var _vr_trigger: Dictionary = {}
+var _landed := {}
+var _dock_pending := false
+var pier_companions: Node
+var tanks: Node
+var ice: Node
+var own: Node3D          # own_rod.gd
+var play: Node           # rod_play.gd
+var derby: Node
+var board: Node3D
+var ponds: Node
 var _swapped: Array[Node] = []   # fishing runtimes whose FishingCompanions we replaced
+
+func _init() -> void:
+	preload("res://mods/fishing/furniture_hook.gd").repair()
 
 func _ready() -> void:
 	hud = HUD.new(); hud.name = "FishingHud"; add_child(hud)
@@ -43,13 +69,49 @@ func _ready() -> void:
 	var footing: Node = PIER_FOOTING.new(); footing.name = "PierFooting"; footing.host = self; add_child(footing)
 	var typing_guard: Node = TYPING_GUARD.new(); typing_guard.name = "TypingGuard"; typing_guard.host = self; add_child(typing_guard)
 	var water: Node = WATER_RELEASE.new(); water.name = "WaterRelease"; water.host = self; add_child(water)
+	tanks = TANKS.new(); tanks.name = "FishTanks"; tanks.host = self; add_child(tanks)
+	ice = ICE.new(); ice.name = "IceHoles"; ice.host = self; add_child(ice); ice.add_to_group("interaction_hint_sources")
+	own = OWN_ROD.new(); own.name = "OwnRod"; own.mod = self; add_child(own)
+	play = ROD_PLAY.new(); play.name = "RodPlay"; play.host = self; add_child(play)
+	derby = DERBY.new(); derby.name = "Derby"; derby.host = self; add_child(derby)
+	var requests: Node = REQUESTS.new(); requests.name = "Requests"; requests.host = self; add_child(requests)
+	var invites: Node = INVITES.new(); invites.name = "Invites"; invites.host = self; add_child(invites)
+	add_child(FISH_BUYER.new())
+	var home_tanks: Node = HOME_TANKS.new(); home_tanks.name = "HomeTanks"; home_tanks.host = self; add_child(home_tanks)
+	ponds = PONDS.new(); ponds.name = "Ponds"; ponds.host = self; add_child(ponds)
+	_stand("food:fishing-rod", "rod_shop", [Vector2(5.4, 6.9), Vector2(5.6, 8.0), Vector2(-3.6, 7.0), Vector2(-4.6, 8.2), Vector2(2.4, 9.4), Vector2(-2.0, 9.4)],
+		Vector3(.7, 1.6, .7), Vector3(.30, .80, .04), Vector3(0, 0, -.13), Vector3(.0, .055, .16), Transform3D(Basis.IDENTITY, Vector3(0, .32, -.012)), PROPS.rod_stand)
+	_stand("food:garden-pond", "pond_shop", [Vector2(6.4, 7.4), Vector2(6.8, 8.8), Vector2(-5.4, 7.0), Vector2(-5.8, 8.6), Vector2(4.0, 10.0), Vector2(-4.0, 10.0)],
+		Vector3(1.0, .8, .9), Vector3(.50, .14, .30), Vector3.ZERO, Vector3(0, .002, .34), Transform3D.IDENTITY, Callable())
 	_patch_tastes()
-	Mods.on_node(_is_pier_rod, _adopt)
+	Mods.on_node("res://world/minigames/fishing/fishing_rod.gd", _adopt)
 	_watch = Node.new(); _watch.name = "FishingInput"
 	var script := GDScript.new()
 	script.source_code = "extends Node\nvar mod: Node\nfunc _input(e: InputEvent) -> void:\n\tif is_instance_valid(mod): mod.on_input(e)\nfunc _physics_process(_d: float) -> void:\n\tif is_instance_valid(mod): mod.on_physics()\n"
 	script.reload(); _watch.set_script(script); _watch.set("mod", self)
+	get_tree().root.child_order_changed.connect(_wake_input)
 	get_tree().root.add_child.call_deferred(_watch)
+
+func _stand(id: String, key: String, spots: Array, clear: Vector3, solid: Vector3, solid_at: Vector3, card: Vector3, item_at: Transform3D, dress: Callable) -> void:
+	var s: Node = STAND.new(); s.name = "Stand_" + key; s.host = self; s.id = id; s.key = key; s.spots = spots
+	s.clear = clear; s.solid = solid; s.solid_at = solid_at; s.card = card; s.item_at = item_at; s.dress = dress; add_child(s)
+
+func own_in_hand() -> bool: return is_instance_valid(own) and own.in_hand()
+func is_own(rod: Node) -> bool: return is_instance_valid(rod) and rod.get_parent() != null and rod.get_parent().has_meta("own_rod_mount")
+
+## The fishing pier, while it is loaded.
+func pier() -> Node3D:
+	for rod: Node in _rods: if is_instance_valid(rod) and not is_own(rod): return rod.get_parent() as Node3D
+	return get_tree().get_first_node_in_group("fishing_docks") as Node3D
+func at_pier(at: Vector3, within: float) -> bool:
+	var dock := pier()
+	return is_instance_valid(dock) and dock.is_inside_tree() and dock.global_position.distance_to(at) <= within
+func any_rod() -> Node: return own.hands.rod if own_in_hand() else (_rods.keys()[0] if not _rods.is_empty() else null)
+## The hands the player fishes with now: your own rod's, or the pier's (which may be empty).
+func play_hands() -> Node:
+	if own_in_hand(): return own.hands
+	for rod: Node in _rods: if is_instance_valid(rod) and not is_own(rod): return _hands_for(rod)
+	return null
 
 func _patch_tastes() -> void:
 	var table: Dictionary = GIFTS.tastes()
@@ -68,16 +130,17 @@ func _unpatch_tastes() -> void:
 
 ## The pier's rods: children of RiverDock with a line and a cast().
 func _is_pier_rod(node: Node) -> bool:
-	return node is Node3D and node.get_parent() != null and String(node.get_parent().name) == "RiverDock" \
+	return node is Node3D and node.get_parent() != null and (String(node.get_parent().name) == "RiverDock" or node.get_parent().has_meta("own_rod_mount")) \
 		and node.has_method("cast") and node.get("line") != null
 
 func _adopt(rod: Node) -> void:
-	if _rods.has(rod) or not rod.is_node_ready(): 
+	if not _is_pier_rod(rod): return
+	if _rods.has(rod) or not rod.is_node_ready():
 		if not rod.is_node_ready(): rod.ready.connect(_adopt.bind(rod), CONNECT_ONE_SHOT)
 		return
 	var old: RefCounted = rod.line
 	var line: RefCounted = LINE.new()
-	line.rod = rod; line.rng.randomize(); line.reset(rod.tip())
+	line.rod = rod; line.ice = ice; line.gone = _legends_gone; line.rng.randomize(); line.reset(rod.tip())
 	line.caught.connect(_caught.bind(rod))
 	line.dropped.connect(_dropped.bind(rod))
 	rod.line = line
@@ -85,7 +148,30 @@ func _adopt(rod: Node) -> void:
 	rod.add_child(fb)
 	fb.setup(rod, line, hud, _hands_for(rod))
 	_rods[rod] = {"old_line": old, "line": line, "feedback": fb}
-	rod.tree_exiting.connect(func() -> void: _rods.erase(rod), CONNECT_ONE_SHOT)
+	line.changed.connect(_line_changed.bind(rod))
+	rod.tree_exiting.connect(_forget_rod.bind(rod), CONNECT_ONE_SHOT)
+	if not is_own(rod): _dock_pending = true
+	_wake_input()
+
+
+func _forget_rod(rod: Node) -> void:
+	_landed.erase(rod)
+	_rods.erase(rod)
+	if _rods.keys().all(is_own): pier_companions = null
+
+
+func _wake_input() -> void:
+	if is_instance_valid(_watch): _watch.set_physics_process(true)
+
+
+func _line_changed(state: String, rod: Node) -> void:
+	if state == "hooked" and str(rod.holder) == "player" and is_instance_valid(_inventory(rod)): play.used(_inventory(rod))
+	if state == "landed":
+		_landed[rod] = true
+		_wake_input()
+	else:
+		_landed.erase(rod)
+
 
 func _hands_for(rod: Node) -> Node:
 	var runtime: Node = rod.get_parent().get_parent()
@@ -96,18 +182,20 @@ func _hands_for(rod: Node) -> Node:
 func _caught(at: Vector3, rod: Node) -> void:
 	if not is_instance_valid(rod): return
 	var line: RefCounted = rod.line
-	if line.fish.is_empty():
-		if rod.has_method("_landed"): rod.call("_landed", at)
-		return
 	if str(rod.holder) != "player":
-		# A pony's catch: into the live well, with the game's fishing bookkeeping. Junk goes back.
+		# A pony's catch is counted (the dock's "caught" fact and, when Anon fishes with her, the
+		# shared activity) but no fish goes into the pail and nothing is spawned: the pail is for
+		# Anon's own fish (devanon's fishing_patch 1.0.0; player report 2026-11-22: ponies' catches
+		# filled the pail and spilled onto the pier as the player's items). Junk goes back.
+		if line.fish.is_empty(): return
 		var theirs: Dictionary = line.fish.duplicate()
 		reactions.pony_caught(rod, theirs)
 		if theirs.get("junk", false): return
+		_pony_record(rod, theirs)
 		_bookkeeping(rod, theirs)
-		_ensure_bucket(rod)
-		if is_instance_valid(bucket) and not bucket.full(): bucket.add(theirs.id, theirs.length)
-		elif rod.has_method("_landed"): rod.call("_landed", at)
+		return
+	if line.fish.is_empty():
+		if rod.has_method("_landed"): rod.call("_landed", at)
 		return
 	var fish: Dictionary = line.fish.duplicate()
 	line.land(fish)
@@ -115,17 +203,51 @@ func _caught(at: Vector3, rod: Node) -> void:
 	if fish.get("junk", false):
 		# Junk: a joke line; the keepers can be kept (they land on the pier), the rest go back.
 		var keys := "[LMB] Keep   ·   [RMB] Toss back" if fish.get("keep", false) else "[LMB] / [RMB] Toss back"
+		if fish.id == "bottle": fish["line"] = _read_bottle()
 		if _desktop(rod): hud.card(fish.name, 0.0, str(fish.get("line", "")), keys, " ")
 		else: fb.show_card3d("%s\n%s\n%s" % [fish.name, fish.get("line", ""), "Trigger: keep  ·  other trigger: toss" if fish.get("keep", false) else "Either trigger: toss back"])
 		reactions.player_caught(rod, fish, "")
 		return
 	_bookkeeping(rod, fish)
 	var note := _best_note(fish)
-	if fish.get("rare", false): note = "Rare!  " + note if note != "" else "Rare!"
+	if derby.running() and at_pier(rod.global_position, 60.0) and derby.caught("player", fish):
+		note = "Your best of the derby!" + ("  " + note if note != "" else "")
+	if fish.get("legend", false):
+		note = "A legend of the %s!  %s" % [CATCH_TABLE.legends()[fish.id].where, note]
+		if not state().get("legend_seen") is Dictionary: state()["legend_seen"] = {}
+		state().legend_seen[fish.id] = _season_key()
+	elif fish.get("rare", false): note = "Rare!  " + note if note != "" else "Rare!"
 	if note != "": preload("res://mods/fishing/sounds.gd").play_ui(self, "jingle_best" if note.contains("best") or fish.get("rare", false) else "jingle", -6.0)
 	if _desktop(rod): hud.card(fish.name, fish.length, note)
 	else: fb.show_card3d("%s  %d cm%s\nTrigger: keep  ·  other trigger: release" % [fish.name, roundi(fish.length * 100.0), ("\n" + note) if note != "" else ""])
 	reactions.player_caught(rod, fish, note)
+
+## Legends that bit this season stay away until the next.
+func _legends_gone() -> Array:
+	var seen: Variant = state().get("legend_seen"); var now := _season_key()
+	return (seen as Dictionary).keys().filter(func(id: String) -> bool: return seen[id] == now) if seen is Dictionary else []
+func _season_key() -> String:
+	var cal: Node = get_tree().get_first_node_in_group("town_calendar"); var clock: Node = get_node("/root/TimeOfDay")
+	if cal == null or not cal.has_method("day_into_season"): return "day:%d" % (int(clock.get("day")) / 20)
+	return "from:%d" % (int(clock.get("day")) - int(cal.call("day_into_season")))
+
+## The next note, and which ones you have read (the log's last page).
+func _read_bottle() -> String:
+	var all: Array = CATCH_TABLE.bottles(); var st: Dictionary = state()
+	if not st.get("bottles") is Array: st["bottles"] = []
+	var unread := range(all.size()).filter(func(i: int) -> bool: return not i in st.bottles and not float(i) in st.bottles)
+	var i: int = unread.pick_random() if not unread.is_empty() else randi() % all.size()
+	if not unread.is_empty(): st.bottles.append(i)
+	return "\"%s\"" % all[i].text
+
+func _pony_record(rod: Node, fish: Dictionary) -> void:
+	var pony: Node = reactions._actor_for(rod)
+	if pony == null: return
+	var st: Dictionary = state(); var identity: Variant = pony.get("identity")
+	if derby.running() and identity is Resource: derby.caught(str(identity.get("id")), fish)
+	if not st.get("pony_best") is Dictionary: st["pony_best"] = {}
+	if fish.length > float((st.pony_best.get(fish.id, {}) as Dictionary).get("length", 0.0)):
+		st.pony_best[fish.id] = {"length": snappedf(fish.length, .001), "pony": reactions._name_of(pony)}; Mods.save_changed()
 
 func _best_note(fish: Dictionary) -> String:
 	var bests: Dictionary = _bests()
@@ -178,6 +300,8 @@ func _dropped(fish: Dictionary, rod: Node) -> void:
 func _bookkeeping(rod: Node, fish: Dictionary) -> void:
 	var runtime: Node = rod.get_parent().get_parent()
 	var companions: Node = runtime.get("companions") if runtime != null else null
+	var beside := is_own(rod) and at_pier(rod.global_position, 16.0)   # your own rod, but on the pier with them
+	if beside: companions = pier_companions
 	var catcher := "player"
 	if str(rod.holder) != "player":
 		catcher = ""
@@ -185,15 +309,16 @@ func _bookkeeping(rod: Node, fish: Dictionary) -> void:
 			var pony: Node = companions.actor_for_rod(rod)
 			for lease: Dictionary in companions.get("leases"):
 				if lease.get("actor") == pony: catcher = str(lease.get("id", ""))
+	if is_own(rod) and not at_pier(rod.global_position, 20.0): return   # the dock's own record
 	STATIONS.note(rod, "fishing_dock", catcher, ["food:fish-" + str(fish.id)], "caught")
 	var host: Node = runtime.get("host") if runtime != null else null
 	if is_instance_valid(host) and is_instance_valid(host.get("relationship_runtime")) and is_instance_valid(companions) \
-			and (companions.player_with_rod() if companions.has_method("player_with_rod") else companions._player_fishing()):
+			and (beside or companions.player_with_rod() if companions.has_method("player_with_rod") else companions._player_fishing()):
 		var participants: Array = []
 		for lease: Dictionary in companions.get("leases"): participants.append(str(lease.id))
 		_catch_serial += 1
 		if not participants.is_empty():
-			host.relationship_runtime.shared_activity("fishing", rod.get_parent().global_position, "modfish_%d_%d" % [get_instance_id(), _catch_serial], participants)
+			host.relationship_runtime.shared_activity("fishing", rod.global_position if beside else rod.get_parent().global_position, "modfish_%d_%d" % [get_instance_id(), _catch_serial], participants)
 
 func _ensure_bucket(rod: Node) -> void:
 	if is_instance_valid(bucket): return
@@ -202,6 +327,8 @@ func _ensure_bucket(rod: Node) -> void:
 	bucket = BUCKET.new(); bucket.name = "FishingLiveWell"; dock.add_child(bucket)
 	bucket.setup(dock, _inventory(rod), state)
 	_add_landmarks(dock)
+	if not is_instance_valid(board):
+		board = BOARD.new(); board.name = "RecordBoard"; board.host = self; add_child(board); board.setup(dock)
 	if not is_instance_valid(angler_log):
 		angler_log = LOG.new(); angler_log.name = "AnglersLog"; dock.add_child(angler_log)
 		angler_log.setup(dock, _inventory(rod), state)
@@ -209,7 +336,7 @@ func _ensure_bucket(rod: Node) -> void:
 ## Named points ponies can see and walk to (pony_awareness.gd and place_directory.gd read the
 ## "ai_observable" group). The game names only the deck's centre, out over the water, where a
 ## pony on the bank often can't see it; these sit a little above the pier, rack and pail.
-const LANDMARKS := [["fishing_pier", "River fishing pier", Vector3(0, 1.2, 1.0)], ["fishing_rod_rack", "Rack of fishing rods", Vector3(-.62, 1.1, 1.57)],
+const LANDMARKS := [["fishing_pier", "Fishing pier", Vector3(0, 1.2, 1.0)], ["fishing_rod_rack", "Rack of fishing rods", Vector3(-.62, 1.1, 1.57)],
 	["fishing_catch_pail", "Catch pail", Vector3(1.27, .8, -.15)]]
 var _landmarks: Array[Node3D] = []
 func _add_landmarks(dock: Node3D) -> void:
@@ -220,7 +347,17 @@ func _add_landmarks(dock: Node3D) -> void:
 		m.set_meta("ai_id", str(row[0])); m.set_meta("ai_label", str(row[1]))
 		dock.add_child(m); m.add_to_group("ai_observable"); _landmarks.append(m)
 
+## Away from the pier (or for a legend) what you keep goes into your briefcase; with no room
+## there it goes back in the water.
+func _to_case(rod: Node, id: String, what: String) -> void:
+	var inv := _inventory(rod)
+	if is_instance_valid(inv) and int(inv.inventory.grant(id)) >= 0: return
+	if is_instance_valid(inv): preload("res://world/mechanics/ledger.gd").say(inv, "No room in the briefcase: the %s went back in the water." % what)
+
+func _by_the_pail(rod: Node) -> bool: return is_instance_valid(bucket) and (not is_own(rod) or bucket.global_position.distance_to(rod.global_position) < 10.0)
+
 func _put_in_bucket(rod: Node, fish: Dictionary) -> void:
+	if fish.get("legend", false) or (is_own(rod) and (not _by_the_pail(rod) or bucket.full())): _to_case(rod, "food:fish-" + str(fish.id), str(fish.name).to_lower()); return
 	_ensure_bucket(rod)
 	if is_instance_valid(bucket) and not bucket.full():
 		bucket.add(fish.id, fish.length); return
@@ -235,6 +372,7 @@ func _put_in_bucket(rod: Node, fish: Dictionary) -> void:
 
 ## Kept junk lands on the pier beside the bucket as an item.
 func _drop_junk(rod: Node, fish: Dictionary) -> void:
+	if is_own(rod): _to_case(rod, "food:junk-" + str(fish.id), str(fish.name).to_lower()); return
 	var dock: Node = rod.get_parent()
 	var at: Vector3 = (dock.landing_point() if dock.has_method("landing_point") else rod.global_position) + dock.global_basis * Vector3(-.45, -.2, .1)
 	var inv: Node = _inventory(rod)
@@ -249,7 +387,7 @@ func keep(rod: Node) -> void:
 	if fish.get("junk", false) and not fish.get("keep", false): release(rod); return
 	if fish.get("junk", false):
 		var dock_j: Node = rod.get_parent()
-		var spot: Vector3 = (dock_j.landing_point() if dock_j.has_method("landing_point") else rod.global_position) + dock_j.global_basis * Vector3(-.45, -.2, .1)
+		var spot: Vector3 = (dock_j.landing_point() if dock_j.has_method("landing_point") else rod.global_position) + (dock_j.global_basis * Vector3(-.45, -.2, .1) if not is_own(rod) else Vector3.ZERO)
 		_busy[rod] = true; hud.clear_card()
 		_record(fish, true, rod)
 		rod.line.fish = {}
@@ -259,7 +397,7 @@ func keep(rod: Node) -> void:
 		return
 	var dock: Node = rod.get_parent()
 	var into: Vector3 = dock.landing_point() if dock.has_method("landing_point") else rod.global_position
-	if is_instance_valid(bucket): into = bucket.global_position + Vector3.UP * bucket.water_h
+	if _by_the_pail(rod) and not fish.get("legend", false): into = bucket.global_position + Vector3.UP * bucket.water_h
 	_busy[rod] = true; hud.clear_card()
 	_record(fish, true, rod)
 	rod.line.fish = {}  # handed over: a reset now won't count as dropping it
@@ -274,6 +412,7 @@ func release(rod: Node) -> void:
 	var dock: Node = rod.get_parent()
 	var out: Vector3 = rod.tip() + (dock.water_direction() if dock.has_method("water_direction") else -rod.global_basis.z) * 2.5
 	out.y = rod.line.water_y
+	if rod.line.in_hole(): out = rod.line.hole   # back down the hole, not onto the ice
 	_busy[rod] = true; hud.clear_card()
 	_record(fish, false, rod)
 	rod.line.fish = {}
@@ -284,6 +423,11 @@ func release(rod: Node) -> void:
 ## Desktop: left click keeps, right click releases, while a catch hangs on the player's rod.
 ## Taking the rod back to the rack (E/Q) keeps it.
 func on_input(event: InputEvent) -> void:
+	if is_instance_valid(tanks) and tanks.on_input(event): get_viewport().set_input_as_handled(); return
+	# Looking down at the ice, E cuts a hole; with a rod in hand the game would put the rod back.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _landed_rod() == null and is_instance_valid(ice) and ice.desktop_use():
+		get_viewport().set_input_as_handled(); return
 	if is_instance_valid(angler_log) and _landed_rod() == null:
 		if angler_log.on_input(event): get_viewport().set_input_as_handled(); return
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
@@ -295,7 +439,14 @@ func on_input(event: InputEvent) -> void:
 	if is_instance_valid(bucket) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _landed_rod() == null and bucket.desktop_use():
 		get_viewport().set_input_as_handled(); return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _landed_rod() == null and is_instance_valid(tanks) and tanks.desktop_use():
+		get_viewport().set_input_as_handled(); return
+	if ponds.on_input(event) or (ponds.pond != null and is_instance_valid(ponds.pond) and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _landed_rod() == null and ponds.pond.desktop_use()):
+		get_viewport().set_input_as_handled(); return
 	var rod := _landed_rod()
+	if rod == null and play.on_input(event): get_viewport().set_input_as_handled(); return
 	if rod == null or not _desktop(rod): return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
 	if event is InputEventMouseButton and event.pressed:
@@ -303,26 +454,42 @@ func on_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_RIGHT: release(rod); get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_E, KEY_Q]:
 		keep(rod)
+		if is_own(rod): get_viewport().set_input_as_handled()   # else the game throws the rod itself
 
-## VR (untested): the rod hand's trigger keeps, the other hand's trigger releases.
+## FishingRuntime prepares the pier before it creates hands and companions.
+## Only repeat setup until these are ready. The three rods share one dock.
+func _finish_dock() -> void:
+	_dock_pending = false
+	for rod: Node in _rods:
+		if not is_instance_valid(rod) or is_own(rod): continue
+		var runtime := rod.get_parent().get_parent()
+		_swap_companions(runtime)
+		if not is_instance_valid(pier_companions): pier_companions = runtime.get("companions") as Node
+		if not _swapped.has(runtime): _dock_pending = true
+		if is_instance_valid(bucket) and is_instance_valid(bucket.inventory): continue
+		var inventory := _inventory(rod)
+		if not is_instance_valid(inventory):
+			_dock_pending = true
+			continue
+		_ensure_bucket(rod)
+		if not is_instance_valid(bucket):
+			_dock_pending = true
+			continue
+		bucket.inventory = inventory
+		if is_instance_valid(angler_log): angler_log.inventory = inventory
+
+
+## Keep _input live. Poll controller triggers only while deciding on a catch.
 func on_physics() -> void:
-	# The game scene is added after mods load; keep this watcher last so it hears input first.
 	if is_instance_valid(_watch) and _watch.get_index() != get_tree().root.get_child_count() - 1:
 		get_tree().root.move_child(_watch, -1)
-	for rod: Node in _rods:
-		if not is_instance_valid(rod): continue
-		_swap_companions(rod.get_parent().get_parent())
-		# The rod went back to the rack (or the hand let go) with a fish still on: keep it.
-		if str(rod.line.state) == "landed" and str(rod.holder) != "player" and not _busy.has(rod): keep(rod)
-	if not is_instance_valid(bucket):
-		for r: Node in _rods:
-			if is_instance_valid(r) and is_instance_valid(_inventory(r)): _ensure_bucket(r); break
-	elif bucket.inventory == null:
-		for r: Node in _rods:
-			if is_instance_valid(r):
-				bucket.inventory = _inventory(r)
-				if is_instance_valid(angler_log): angler_log.inventory = bucket.inventory
-				break
+	if _dock_pending: _finish_dock()
+	if _landed.is_empty():
+		if not _dock_pending: _watch.set_physics_process(false)
+		return
+	# keep() can synchronously reset the line and remove a landed rod.
+	for r: Node in _landed.keys():
+		if is_instance_valid(r) and str(r.holder) != "player" and not _busy.has(r): keep(r)
 	var rod := _landed_rod()
 	if rod == null or _desktop(rod): return
 	var hands := _hands_for(rod); var inv := _inventory(rod)
@@ -336,7 +503,7 @@ func on_physics() -> void:
 		_vr_trigger[s] = down
 
 func _landed_rod() -> Node:
-	for rod: Node in _rods:
+	for rod: Node in _landed:
 		if is_instance_valid(rod) and str(rod.line.state) == "landed" and not _busy.has(rod): return rod
 	return null
 
@@ -371,7 +538,9 @@ func _replace_companions(runtime: Node, script: Script) -> void:
 	c.name = "FishingCompanions"; runtime.add_child(c)
 	c.call("setup", old.get("game"), old.get("dock"), old.get("hands"))
 	runtime.set("companions", c)
-	if script == COMPANIONS: _swapped.append(runtime)
+	if script == COMPANIONS:
+		pier_companions = c
+		_swapped.append(runtime)
 	print("[fishing] companions: ", "ponies fish on their own" if script == COMPANIONS else "game's companions restored")
 
 func _exit_tree() -> void:
@@ -380,6 +549,7 @@ func _exit_tree() -> void:
 	_swapped.clear()
 	_unpatch_tastes()
 	if is_instance_valid(angler_log): angler_log.queue_free()
+	if is_instance_valid(own): own._put_away()
 	for m in _landmarks: if is_instance_valid(m): m.queue_free()
 	if is_instance_valid(_watch): _watch.queue_free()
 	if is_instance_valid(bucket): bucket.queue_free()

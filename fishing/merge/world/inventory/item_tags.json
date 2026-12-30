@@ -32,6 +32,64 @@
 		"food:junk-can": [],
 		"food:fishing-log": [
 			"tool"
+		],
+		"food:aquarium": [
+			"tool"
+		],
+		"food:fish-mackerel": [
+			"fish"
+		],
+		"food:fish-flounder": [
+			"fish"
+		],
+		"food:fish-sea_bass": [
+			"fish"
+		],
+		"food:fish-koi": [
+			"fish",
+			"collectible"
+		],
+		"food:fish-duchess": [
+			"fish",
+			"collectible"
+		],
+		"food:fish-silver_comet": [
+			"fish",
+			"collectible"
+		],
+		"food:fish-stormsail": [
+			"fish",
+			"collectible"
+		],
+		"food:junk-gem": [
+			"gem",
+			"collectible"
+		],
+		"food:junk-bottle": [
+			"collectible"
+		],
+		"food:fishing-rod": [
+			"tool"
+		],
+		"food:garden-pond": [
+			"tool"
+		],
+		"food:derby-trophy": [
+			"collectible"
+		],
+		"food:fish-timberpike": [
+			"fish"
+		],
+		"food:fish-lantern_eel": [
+			"fish"
+		],
+		"food:fish-ghost_carp": [
+			"fish",
+			"collectible"
+		],
+		"food:fish-old_grimfin": [
+			"fish",
+			"collectible"
 		]
 	},
 	"values": {
@@ -45,6 +103,23 @@
 		"food:junk-hat": 2,
 		"food:junk-can": 0,
 		"food:junk-horseshoe": 3,
-		"food:fishing-log": 0
+		"food:fishing-log": 0,
+		"food:aquarium": 100,
+		"food:fish-mackerel": 7,
+		"food:fish-flounder": 11,
+		"food:fish-sea_bass": 14,
+		"food:fish-koi": 25,
+		"food:fish-duchess": 150,
+		"food:fish-silver_comet": 150,
+		"food:fish-stormsail": 200,
+		"food:junk-gem": 20,
+		"food:junk-bottle": 2,
+		"food:fishing-rod": 60,
+		"food:garden-pond": 80,
+		"food:derby-trophy": 0,
+		"food:fish-timberpike": 18,
+		"food:fish-lantern_eel": 16,
+		"food:fish-ghost_carp": 22,
+		"food:fish-old_grimfin": 220
 	}
 }

@@ -1,0 +1,14 @@
+{
+	"id": "milky_way",
+	"name": "Milky Way",
+	"version": "1.0.0",
+	"author": "modChad",
+	"contributors": [],
+	"description": "Milky Way, an earth pony mare from Trottingham who makes and sells her own artisan milk. She comes to Horseville by train on Mondays, Wednesdays and Fridays, does a milk round in uniform, sells you a bottle for 10 bits, can be milked once she knows and trusts you, and takes the last train home at 11 pm unless a good friend offers her a bed. Original character by Anon(s); mane and tail model by modChad.",
+	"game_version": "0.4.0.1-maredev",
+	"entry": "res://mods/milky_way/main.gd",
+	"extends": [
+		"res://mods/milky_way/ext/pony_population_config.gd",
+		"res://mods/milky_way/ext/hand_feeding.gd"
+	]
+}

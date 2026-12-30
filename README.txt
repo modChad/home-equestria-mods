@@ -15,7 +15,7 @@ Mods:
   briefcase_rescue 1.0.0    repairs briefcases and saves refused because of items from a removed mod
   cloudominium_fixes 1.0.0  loading a save inside Rainbow Dash's Cloudominium puts you where you saved; smoother house, no sliding ponies
   dance_mod_patch 1.0.0     a typed "y" no longer starts or stops a dance (patch for the bundled Dance Mod 2.1.1)
-  fishing 0.7.1             readable pier fishing, rare fish and junk, the Angler's Log, a live-well pail
+  fishing 0.8.3             fishing on any water, own rod, bait, legends, ice, derby, tanks and pond
   flowing_manes 1.0.1       Celestia's and Luna's manes and tails flow, with mood colours
   grab_perf 1.0.0           stops the VR frame drop while your hands are clenched
   grooming 1.0.5            brushes and wing preening, princesses included
@@ -28,6 +28,7 @@ Mods:
   kiss_intensity 0.7.3      devanon's add-on for kissing: a returned kiss builds (adults only)
   kissing 1.2.18            hold K to kiss the pony in front of you (Shift+K toggles rearing)
   marry_that_mare 1.1.0     propose with a gem necklace, book an officiant, order a cake, wed at the Town Hall
+  milky_way 1.0.0           Milky Way: visiting milk mare NPC (Mon/Wed/Fri)
   modchads_modmanager 1.1.1 a better Settings -> Mods: search, filters, Problems tab, Reload game, Browse online
   optimare 1.5.5            performance tweaks for the game's own models, for Quest 3 framerates
   pathfinding_fix 1.1.0     ponies pick better routes: roads, detours, doorways

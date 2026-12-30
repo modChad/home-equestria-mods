@@ -94,6 +94,54 @@ const SEAT_BASE_FADE := 0.4
 ## A surface found above the dock (the top of her tail) isn't one she's sitting on.
 const SEAT_ABOVE_DOCK := 0.02
 
+## Running (user, 2026-12-30, from the show: Fluttershy's tail streams level behind her, Pinkie's
+## bounces): on top of the motions, by the style main.gd gives her (TAIL_FLOW). Two parts, both nothing
+## while she stands, walks or trots slowly:
+## - the stream: from a fast trot each stretch of tail turns toward a line straight back off her
+##   rump, with a slow wave running down it. The dock goes first, the tip last.
+## - the swing: the tail is left behind when she sets off, swings on when she stops, swings wide as
+##   she turns, and flies up as her rump drops (each landing), down as it rises.
+## "from"/"full": the speeds (m/s at body scale 1) the stream starts and is whole at; "stream": how
+## much of it; "kick": how hard landings throw it; "wave"; "quick": how fast the dock and tip answer (rad/s);
+## "lift": how much of the "gallop" motion she keeps under it.
+const FLOWS := {
+	"ribbon": {"from": 1.8, "full": 3.8, "stream": 0.95, "kick": 0.25, "wave": 0.13, "quick": Vector2(16.0, 5.0), "lift": 1.0},
+	"bouncy": {"from": 1.8, "full": 3.8, "stream": 0.1, "kick": 2.0, "wave": 0.03, "quick": Vector2(22.0, 11.0), "lift": 0.45},
+	# Tied, plaited, dreadlocks: a weight on the end, so it lifts less and swings slower.
+	"heavy": {"from": 2.0, "full": 4.2, "stream": 0.6, "kick": 0.9, "wave": 0.05, "quick": Vector2(14.0, 6.0), "lift": 0.6},
+	# Broad and all one piece, or arched out off the bones: creases when bent far, so it leans back
+	# about half way ("swing": less of every push as well).
+	"broad": {"from": 1.8, "full": 3.8, "stream": 0.5, "kick": 0.35, "wave": 0.03, "quick": Vector2(16.0, 8.0), "lift": 0.35, "swing": 0.55},
+	# Short and stubby: lifts, but stiffly, with hardly a wave.
+	"short": {"from": 1.8, "full": 3.8, "stream": 0.6, "kick": 0.5, "wave": 0.03, "quick": Vector2(24.0, 14.0), "lift": 0.8},
+}
+## The streaming line, per joint: up against straight back.
+const FLOW_LINE := [0.30, 0.12, 0.0, -0.05, -0.08, -0.05]
+const FLOW_PUSH := 0.07    # setting off and stopping (per m/s²)
+const FLOW_TURN := 0.16    # turning (per rad/s)
+const FLOW_DAMP := 0.6     # share of critical damping: swings on once or twice, then hangs
+const FLOW_MOST := 0.8     # most of any push
+const FLOW_AHEAD := 0.5    # share of a push forward, toward her legs
+const FLOW_BEHIND := 0.15  # and the tail stays this far (m, plus its radius) behind her dock
+## Pace (m/s) from which the swing answers, and is whole: none at a walk or slow trot.
+const FLOW_LIVELY := Vector2(1.0, 2.4)
+var flow := ""             # style, "" for none
+var flow_on := false       # main.gd: on her hooves and free
+var _flow_at := Vector3.INF
+var _flow_yaw := 0.0
+var _flow_rump := 0.0
+var _flow_climb := 0.0
+var _flow_pace := Vector3.ZERO
+var _flow_push := Vector3.ZERO
+var _flow_spin := 0.0
+var _flow_bounce := 0.0
+var _flow_lively := 0.0
+var _flow_time := 0.0
+var _rest_back := PackedFloat32Array()
+var _flow_share := PackedFloat32Array([0, 0, 0, 0, 0, 0])
+var _swing: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _swing_rate: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+
 var pony: Node3D
 var bones := PackedInt32Array()
 var mount := -1
@@ -144,7 +192,9 @@ func bind(owner_pony: Node3D, springs: Object) -> bool:
 	if sk == null or springs == null: return false
 	var list: Variant = springs.get("bones")
 	if not list is Array or (list as Array).size() < 6: return false
-	bones = PackedInt32Array(list)
+	# Six joints, as the motions and hair spring tables are written for: a longer tail (a mod's rig)
+	# keeps its extra bones on the game's own physics (2026-12-21, security review finding 1).
+	bones = PackedInt32Array((list as Array).slice(0, 6))
 	mount = sk.get_bone_parent(bones[0])
 	limits.resize(bones.size())
 	var lim: Variant = springs.get("angle_limits")
@@ -153,6 +203,14 @@ func bind(owner_pony: Node3D, springs: Object) -> bool:
 	var r: Variant = springs.get("segment_radii")
 	radii = PackedFloat32Array(r) if r is PackedFloat32Array else PackedFloat32Array([.045, .065, .085, .075, .05, .016])
 	terminal = float(springs.get("terminal_length")) if springs.get("terminal_length") != null else 0.17
+	# How far behind her dock each joint's end hangs as modelled.
+	_rest_back.resize(bones.size())
+	var rest0 := sk.get_bone_global_rest(bones[0]).origin
+	var rest_back := sk.global_basis.orthonormalized().inverse() * pony.global_basis.z.normalized()
+	for k in bones.size():
+		var g := sk.get_bone_global_rest(bones[k])
+		var end := sk.get_bone_global_rest(bones[k + 1]).origin if k + 1 < bones.size() else g * Vector3(0.0, terminal, 0.0)
+		_rest_back[k] = maxf((end - rest0).dot(rest_back), 0.0)
 	_ang.resize(bones.size()); _vel.resize(bones.size()); _acc.resize(bones.size())
 	_ang.fill(Vector2.ZERO); _vel.fill(Vector2.ZERO); _acc.fill(Vector2.ZERO)
 	_curl_side = -1.0 if randf() < 0.5 else 1.0
@@ -212,7 +270,18 @@ func forced_playing() -> bool:
 
 ## True while a motion plays, the hair still moves, or the layer is fading.
 func busy() -> bool:
-	return not playing.is_empty() or not _still() or seat_mode > 0 or _curl_moving() or _base_mix > 0.001
+	return not playing.is_empty() or not _still() or seat_mode > 0 or _curl_moving() or _base_mix > 0.001 or _flow_moving()
+
+
+func _enter_tree() -> void:
+	_flow_at = Vector3.INF   # off her a while: no speed read across the gap
+
+
+func _flow_moving() -> bool:
+	if flow == "": return false
+	for k in _flow_share.size():
+		if _flow_share[k] > 0.002 or _swing[k].length_squared() > 0.00002: return true
+	return false
 
 
 func _curl_moving() -> bool:
@@ -260,7 +329,7 @@ func _step(delta: float) -> void:
 	delta = minf(delta, 0.1)
 	_advance(delta)
 	weight = move_toward(weight, target_weight, delta * WEIGHT_RATE)
-	if weight <= 0.0005 and _still() and seat_mode == 0 and not _curl_moving() and _base_mix <= 0.001: return
+	if weight <= 0.0005 and _still() and seat_mode == 0 and not _curl_moving() and _base_mix <= 0.001 and not _flow_moving(): return
 	_apply(sk, delta)
 
 
@@ -330,7 +399,8 @@ func _apply(sk: Skeleton3D, delta: float) -> void:
 	_refresh_floor(sk.global_transform * game[0].origin)
 	var shapes := _body_shapes()
 	var want := 1.0
-	if not _clear(sk, game, up, side, 1.0, shapes):
+	# A running style keeps itself clear point by point (_flow), so it never snaps back all at once.
+	if flow == "" and not _clear(sk, game, up, side, 1.0, shapes):
 		want = 0.0
 		var scale := 0.5
 		for i in 3:
@@ -341,6 +411,7 @@ func _apply(sk: Skeleton3D, delta: float) -> void:
 	if seat_mode == 0 and not _seat_floor.is_empty():
 		_seat_floor.clear(); _seat_dock = {}; _seat_anchor = Vector3.INF; _seat_last = Vector3.INF; _seat_still = 0.0
 	if seat_mode > 0 or _curl_moving(): turns = _seat_fix(sk, game, turns, delta)
+	if flow != "": turns = _flow(sk, game, turns, up, back, side, shapes, delta)
 	var parent_rot := mount_pose.basis.get_rotation_quaternion()
 	var new_parent_rot := parent_rot
 	var smooth := seat_mode > 0
@@ -359,6 +430,98 @@ func _apply(sk: Skeleton3D, delta: float) -> void:
 			_smoothed[k] = local
 		sk.set_bone_pose_rotation(bones[k], local)
 		new_parent_rot = new_parent_rot * local
+
+
+## The stream and the swing (see FLOWS), on top of `turns`; returns the new turns. `up`, `back` and
+## `side` are hers, in skeleton space.
+func _flow(sk: Skeleton3D, game: Array[Transform3D], turns: Array[Quaternion], up: Vector3, back: Vector3, side: Vector3, shapes: Array, delta: float) -> Array[Quaternion]:
+	var style: Dictionary = FLOWS[flow]
+	var n := bones.size()
+	var size := maxf(float(pony.get("body_scale")) if pony.get("body_scale") != null else 1.0, 0.01)
+	var at := pony.global_position
+	var yaw := atan2(pony.global_basis.z.x, pony.global_basis.z.z)
+	var rump := (sk.global_transform * game[0].origin).y
+	if not _flow_at.is_finite() or at.distance_to(_flow_at) / delta > 25.0 * size:
+		_flow_at = at; _flow_yaw = yaw; _flow_rump = rump
+		_flow_pace = Vector3.ZERO; _flow_push = Vector3.ZERO; _flow_spin = 0.0; _flow_bounce = 0.0; _flow_climb = 0.0; _flow_lively = 0.0
+	# Her own travel, how it changes, how fast she turns and how her rump goes up and down (less the
+	# slow part: a slope isn't a bounce).
+	var was := _flow_pace
+	_flow_pace = was.lerp((at - _flow_at) / delta / size, 1.0 - exp(-delta * 8.0))
+	_flow_push = _flow_push.lerp(((_flow_pace - was) / delta).limit_length(9.0), 1.0 - exp(-delta * 12.0))
+	_flow_spin = lerpf(_flow_spin, clampf(wrapf(yaw - _flow_yaw, -PI, PI) / delta, -6.0, 6.0), 1.0 - exp(-delta * 8.0))
+	var climb := clampf((rump - _flow_rump) / delta / size, -4.0, 4.0)
+	_flow_climb = lerpf(_flow_climb, climb, 1.0 - exp(-delta * 1.5))
+	_flow_bounce = lerpf(_flow_bounce, climb - _flow_climb, 1.0 - exp(-delta * 30.0))
+	_flow_at = at; _flow_yaw = yaw; _flow_rump = rump
+	_flow_time = fmod(_flow_time + delta, 1000.0)
+	var pace := Vector2(_flow_pace.x, _flow_pace.z).length()
+	var free := 1.0 if flow_on and seat_mode == 0 else 0.0
+	var amount := minf(strength, 1.0)
+	# Lively while she runs and for a moment after, so the stop swings too.
+	var lively := smoothstep(FLOW_LIVELY.x, FLOW_LIVELY.y, pace) * free
+	_flow_lively = lively if lively > _flow_lively else move_toward(_flow_lively, lively, delta * (1.2 if free > 0.0 else 4.0))
+	var share := smoothstep(float(style.from), float(style.full), pace) * float(style.stream) * free * amount
+	var to_sk := sk.global_basis.orthonormalized().inverse()
+	var push := to_sk * _flow_push
+	push -= up * push.dot(up)
+	var pull := -push * FLOW_PUSH - _flow_spin * FLOW_TURN * up.cross(back) - up * (_flow_bounce * float(style.kick))
+	# Forward (a stop) less than back: her hind legs are there.
+	var ahead := pull.dot(back)
+	if ahead < 0.0: pull -= back * (ahead * (1.0 - FLOW_AHEAD))
+	pull = pull.limit_length(FLOW_MOST) * (_flow_lively * strength * float(style.get("swing", 1.0)))
+	var quick: Vector2 = style.quick
+	var steps := clampi(ceili(delta * 120.0), 1, 8)
+	var h := delta / steps
+	var from_world := sk.global_transform.affine_inverse()
+	var per_metre := _sk_per_metre(sk)
+	var floor_up := (to_sk * _floor_normal).normalized()
+	var floor_at := from_world * _floor_point if _floor_point.is_finite() else Vector3.INF
+	var out: Array[Quaternion] = []
+	var base := game[0].origin; var pos := base
+	for k in n:
+		var down := float(k + 1) / n
+		var w := lerpf(quick.x, quick.y, down)
+		for s in steps:
+			_swing_rate[k] += ((pull * down - _swing[k]) * (w * w) - _swing_rate[k] * (2.0 * FLOW_DAMP * w)) * h
+			_swing[k] += _swing_rate[k] * h
+		_flow_share[k] = lerpf(_flow_share[k], share, 1.0 - exp(-delta * w * 0.5))
+		var end := game[k + 1].origin if k + 1 < n else game[k].origin + game[k].basis * Vector3(0.0, terminal, 0.0)
+		var seg := turns[k] * (end - game[k].origin)
+		var length := seg.length()
+		base = end
+		if length < 0.0001: out.append(turns[k]); continue
+		var dir := seg / length
+		var wave := sin(TAU * 1.5 * _flow_time - k * 1.0) * float(style.wave) * down
+		var sway := sin(TAU * 0.8 * _flow_time - k * 0.8) * float(style.wave) * 0.7 * down
+		var line := (back + up * (float(FLOW_LINE[k]) + wave) + side * sway).normalized()
+		var s_k := _flow_share[k] * weight
+		var aim := dir * (1.0 - s_k) + line * s_k + _swing[k] * weight
+		aim = aim.normalized() if aim.length() > 0.05 else dir
+		# Out of her body, hind legs and the floor, never nearer than the game's own pose is.
+		var p := pos + aim * length
+		var r := float(radii[mini(k, radii.size() - 1)])
+		for again in 2:
+			for shape: Array in shapes:
+				var a := from_world * (shape[0] as Vector3); var b := from_world * (shape[1] as Vector3)
+				var c := Geometry3D.get_closest_point_to_segment(p, a, b)
+				var need := minf(float(shape[2]) * per_metre + r * 0.5, Geometry3D.get_closest_point_to_segment(base, a, b).distance_to(base))
+				var d := p.distance_to(c)
+				if d < need and d > 0.0001: p = c + (p - c) * (need / d)
+			var b_p := (p - game[0].origin).dot(back)
+			# The game's own tail swings forward on a hard stop too: while she's lively, held to where
+			# it hangs standing instead of where the game has it now.
+			var b_keep := (FLOW_BEHIND * per_metre + r) * minf(down * 2.0, 1.0)
+			var b_need := lerpf(minf(b_keep, (base - game[0].origin).dot(back)), minf(b_keep, _rest_back[k]), minf(_flow_lively, weight))
+			if b_p < b_need: p += back * (b_need - b_p)
+			if floor_at.is_finite():
+				var h_p := (p - floor_at).dot(floor_up); var h_need := minf(r, (base - floor_at).dot(floor_up))
+				if h_p < h_need: p += floor_up * (h_need - h_p)
+			if p.distance_to(pos) > 0.0001: p = pos + (p - pos).normalized() * length
+		var new_dir := (p - pos) / length
+		out.append((Quaternion(dir, new_dir.normalized()) * turns[k]).normalized() if dir.dot(new_dir) > -0.999 else turns[k])
+		pos = p
+	return out
 
 
 ## The seated tail fix (see seat_mode), on top of `turns`; returns the new turns.

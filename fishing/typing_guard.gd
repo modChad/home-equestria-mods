@@ -9,7 +9,6 @@ var host: Node        # main.gd
 var _stash: Node3D
 var _hands: Node
 var _give_back: Node
-var _was_typing := false
 
 func _ready() -> void:
 	process_physics_priority = -66
@@ -19,22 +18,24 @@ func _ready() -> void:
 	s.reload(); _give_back.set_script(s); _give_back.set("guard", self); add_child(_give_back)
 
 func _physics_process(_delta: float) -> void:
-	_hands = _find_hands()
+	var focus := get_viewport().gui_get_focus_owner()
+	if not (focus is LineEdit or focus is TextEdit):
+		_give_back.set_physics_process(false)
+		return
+	if not is_instance_valid(_hands): _hands = _find_hands()
 	if not is_instance_valid(_hands): return
 	var rod: Node3D = _hands.get("rod")
 	if not is_instance_valid(rod) or str(rod.get("holder")) != "player" or str(_hands.get("side")) != "desktop": return
-	var focus: Control = get_viewport().gui_get_focus_owner()
-	var typing := focus is LineEdit or focus is TextEdit
-	if typing:
-		_stash = rod; _hands.set("rod", null)
-	if typing != _was_typing:
-		print("[fishing] typing: %s (rod %s kept in hand)" % ["started" if typing else "finished", rod.name])
-		_was_typing = typing
+	_stash = rod
+	_hands.set("rod", null)
+	_give_back.set_physics_process(true)
+
 
 func give_back() -> void:
 	if is_instance_valid(_stash) and is_instance_valid(_hands) and _hands.get("rod") == null:
 		_hands.set("rod", _stash)
 	_stash = null
+
 
 func _find_hands() -> Node:
 	if not is_instance_valid(host): return null

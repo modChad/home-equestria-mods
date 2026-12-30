@@ -49,11 +49,12 @@ const PONIES := {
 	# "stiffness", "drag" and "gravity" (= air) are scales of mane_rig.gd's own values (1 = as built):
 	# Rarity's curls and Rainbow Dash's spikes stiffer, Pinkie's poof bouncier. Applejack's mane tie
 	# is skinned with the lock it's tied round ("carry").
+	# (Its name in two parts: the game renames ponies in a mod's text, but the model kept the old name.)
 	"twilight_sparkle": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
 	"rarity": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.5, "drag": 1.0, "gravity": 0.8}],
 	"rainbow_dash": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.8, "drag": 1.0, "gravity": 0.6}],
 	"pinkie_pie": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.2, "drag": 0.8, "gravity": 0.6}],
-	"applejack": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0, "carry": ["ApplejackTie", "ApplesackTie"]}],
+	"applejack": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0, "carry": ["Apple" + "jackTie", "ApplesackTie"]}],
 	# Background ponies (2026-12-17, user's list: short manes first, plus Flitter and Cloudchaser).
 	# Manes only (their tails stay the game's); Mane Six strip setup, springs as built.
 	"archer": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
@@ -67,8 +68,11 @@ const PONIES := {
 	"big_mcintosh": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
 	"flitter": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
 	"cloudchaser": [{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0}],
+	# Hanging locks flow (mane_rig.gd _flow; user, 2026-12-29: "still sticking at the shoulder though,
+	# should flow", then "Apply same logic to other mares and manes"): every pony, unless "flow": false.
+	# Fluttershy's two long locks are one strand each ("strands"); the others' are split round her head.
 	"fluttershy": [
-		{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0},
+		{"part": "mane", "mesh": "Mane", "bone": "mHead", "bones": ["mHead", "mNeck", "mChest"], "strips": true, "strands": 1, "chain": 5, "stiffness": 1.0, "drag": 1.0, "gravity": 1.0},
 		{"part": "tail_tip", "mesh": "Tail", "bone": "mTail6", "chain": 4, "axis": "out", "stiffness": 1.2, "drag": 0.4, "gravity": 0.0, "tip": true},
 	],
 }
@@ -143,9 +147,9 @@ const STYLES := {
 	# Swept-back flame cuts (Wonderbolts) and tall crests: firm, a little less air.
 	"swept": {"stiffness": 1.5, "gravity": 0.7, "short": 0.25},
 	# A crest that stands up (mohawk): hardly bends, small bounce.
-	"mohawk": {"stiffness": 2.5, "gravity": 0.5, "limit": 0.6, "push": 0.6},
+	"mohawk": {"flow": false, "stiffness": 2.5, "gravity": 0.5, "limit": 0.6, "push": 0.6},
 	# Combed, styled or set hair (stallions' cuts, updos): firm, shorter swing.
-	"set": {"stiffness": 1.8, "gravity": 0.7, "limit": 0.8, "push": 0.7},
+	"set": {"flow": false, "stiffness": 1.8, "gravity": 0.7, "limit": 0.8, "push": 0.7},
 	# Short neat cuts: a bit firmer than as built.
 	"neat": {"stiffness": 1.4, "gravity": 0.8},
 	# Curls and ringlets (as Rarity): springy coils that keep their shape.
@@ -153,6 +157,10 @@ const STYLES := {
 	# Very long hair: trails in the air, smaller swing at the tips (no whipping into her neck).
 	"long": {"stiffness": 1.0, "gravity": 1.2, "limit": 0.8},
 	"longish": {"stiffness": 1.0, "gravity": 1.1, "limit": 0.85},
+	# One long flat ponytail from the top of her head: wide, but it bends freely.
+	"ponytail": {"stiffness": 1.0, "gravity": 1.1, "limit": 0.85, "bulky": false},
+	# Piled-up puffs: flowing strands crumple them, so they keep their springs.
+	"puff": {"flow": false, "stiffness": 1.0, "gravity": 1.1, "limit": 0.85},
 	# Heavy hair (dreadlocks): swings like weighted rope, less air.
 	"heavy": {"stiffness": 0.9, "drag": 1.1, "gravity": 0.7},
 }
@@ -168,8 +176,8 @@ const STYLE_OF := {
 	"shining_armor": "neat", "igneous_rock": "neat", "double_diamond": "neat", "sunburst": "neat", "silver_spoon": "neat",
 	"coco_pommel": "curly", "stellar_flare": "curly", "diamond_tiara": "curly", "suri_polomare": "curly", "sweetie_drops": "curly",
 	"clear_sky": "long", "lighthoof": "long", "lily_lace": "long", "vapor_trail": "long",
-	"banana_fluff": "longish", "coloratura": "longish", "marble_pie": "longish", "wild_fire": "longish",
-	"saffron_masala": "longish", "sugar_belle": "longish", "king_sombra": "longish", "daring_do": "longish",
+	"banana_fluff": "ponytail", "coloratura": "ponytail", "marble_pie": "longish", "wild_fire": "longish",
+	"saffron_masala": "puff", "sugar_belle": "longish", "king_sombra": "longish", "daring_do": "longish",
 	"tree_hugger": "heavy",
 }
 const PIECES_OF := {
@@ -639,6 +647,15 @@ static func _crest_range(start: int, end: int, p: PackedVector3Array, info: Pack
 				best = d
 				var acc := 0.0 if k == 0 else (l0 if k == 1 else l0 + l1)
 				t = (acc + c.distance_to(a)) / total
+		var c0 := Geometry3D.get_closest_point_to_segment(q, s0, s1)
+		var c1 := Geometry3D.get_closest_point_to_segment(q, s1, s2)
+		var c2 := Geometry3D.get_closest_point_to_segment(q, s2, s3)
+		var d0 := c0.distance_to(q); var d1 := c1.distance_to(q); var d2 := c2.distance_to(q)
+		var best := minf(d0, minf(d1, d2))
+		var band := best * CREST_BAND + 0.005
+		var w0 := maxf(0.0, 1.0 - (d0 - best) / band); var w1 := maxf(0.0, 1.0 - (d1 - best) / band); var w2 := maxf(0.0, 1.0 - (d2 - best) / band)
+		w0 *= w0; w1 *= w1; w2 *= w2
+		var t := (w0 * c0.distance_to(s0) + w1 * (l0 + c1.distance_to(s1)) + w2 * (l0 + l1 + c2.distance_to(s2))) / (w0 + w1 + w2) / total
 		info[i - start] = Vector3(t, best, 0.0)
 
 
@@ -886,6 +903,14 @@ func _split(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, specs: Array) 
 					(carried[li] as Array).append(acc)
 					break
 		if is_strip:
+			# Every lock an accessory is tied round moves as one with it (Applejack's ponytail and the
+			# tuft below its tie are two locks: flowing apart, the tie came off the tuft, 2026-12-29).
+			for li: int in carried.keys():
+				for acc: Dictionary in carried[li]:
+					for lj in locks.size():
+						if lj == li or (locks[lj] as Array).is_empty() or not _touches(locks[lj], acc.box, into_acc): continue
+						(locks[li] as Array).append_array(locks[lj]); locks[lj] = []
+			if bool((specs[s] as Dictionary).get("flow", true)): _join_ends(locks, specs[s], sk)
 			var part := _strip_rig(row, rig, sk, specs[s], locks, carried)
 			if not part.is_empty(): (row.parts as Array).append(part)
 			continue
@@ -896,6 +921,36 @@ func _split(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, specs: Array) 
 			if part.is_empty(): continue
 			(row.parts as Array).append(part)
 			for acc: Dictionary in carried.get(i, []): _carry(row, part, acc)
+
+## Little pieces hanging at the end of a long lock (the tuft and bead of Sugar Belle's plait) join it:
+## flowing, it would leave them behind. Hair-skeleton space.
+const END_SIZE := 0.2
+const END_GAP := 0.02
+func _join_ends(locks: Array, spec: Dictionary, sk: Skeleton3D) -> void:
+	var head_y := sk.get_bone_global_pose(sk.find_bone("mHead")).origin.y
+	var boxes: Array[AABB] = []
+	for lock: Array in locks:
+		var box := AABB(); var first := true
+		for surf: Dictionary in lock:
+			var local: PackedVector3Array = surf.local
+			for i in (surf.tris as PackedInt32Array):
+				if first: box = AABB(local[i], Vector3.ZERO); first = false
+				else: box = box.expand(local[i])
+		boxes.append(box)
+	for li in locks.size():
+		var box := boxes[li]
+		if (locks[li] as Array).is_empty() or box.size.length() > END_SIZE or box.position.y > head_y - 0.03: continue
+		var mats := []
+		for surf: Dictionary in locks[li]:
+			if surf.material != null: mats.append((surf.material as Material).resource_name.to_lower())
+		var rule := _lock_rule(spec, {"up": box.get_center().y - head_y, "front": 0.0, "side": 0.0, "size": box.size.length(), "tris": 0, "mats": mats})
+		if bool(rule.keep) or not is_equal_approx(float(rule.stiff), 1.0): continue
+		for lj in locks.size():
+			if lj == li or (locks[lj] as Array).is_empty() or boxes[lj].size.y <= FLOW_LENGTH or boxes[lj].position.y >= head_y + FLOW_BELOW: continue
+			if not _touches(locks[lj], box.grow(END_GAP)): continue
+			(locks[lj] as Array).append_array(locks[li]); locks[li] = []
+			break
+
 
 ## The piece's surfaces split into locks: its connected islands (vertices welded by position),
 ## islands whose centres lie within LOCK_GAP of each other joined into one lock. Every triangle
@@ -961,6 +1016,16 @@ static func _locks(surfaces: Array) -> Array:
 	# Join islands whose centres are close (single link), with a spatial hash and union-find.
 	var cells := {}
 	var cell_of: Array[Vector3i] = []
+	for i in islands.size():
+		var c: Vector3 = centre[islands[i]]
+		var cell := Vector3i(floori(c.x / LOCK_GAP), floori(c.y / LOCK_GAP), floori(c.z / LOCK_GAP))
+		cell_of.append(cell)
+		if not cells.has(cell): cells[cell] = []
+		(cells[cell] as Array).append(i)
+	var gparent := {}
+	for r: int in islands: gparent[r] = r
+	var gap2 := LOCK_GAP * LOCK_GAP
+	for i in islands.size():
 	for i in islands.size():
 		var c: Vector3 = centre[islands[i]]
 		var cell := Vector3i(floori(c.x / LOCK_GAP), floori(c.y / LOCK_GAP), floori(c.z / LOCK_GAP))
@@ -1204,6 +1269,11 @@ func _copy_instance(from: MeshInstance3D, to: MeshInstance3D) -> void:
 static func _skin_range(start: int, end: int, b: PackedInt32Array, w: PackedFloat32Array, info: PackedVector3Array, pos: PackedVector3Array,
 		s0s: PackedInt32Array, pfs: PackedFloat32Array, tmin: float, span: float, k_strips: int,
 		st_root: Array[Vector3], st_far: Array[float], st_bones: Array[PackedInt32Array], n: int, first_bone: int) -> void:
+		st_root: Array[Vector3], st_far: Array[float], st_bones: Array[PackedInt32Array], n: int, first_bone: int,
+		st_firm := PackedFloat32Array(), head_y := 0.0) -> void:
+	# st_firm (flowing strands): the share of each strand that rides her head. Hair over her crown never
+	# hangs on a joint below that, however far it lies from the strand's root (it creased there).
+	var firm := not st_firm.is_empty()
 	var cached := not s0s.is_empty()
 	for i in range(start, end):
 		var j := i - start
@@ -1225,10 +1295,14 @@ static func _skin_range(start: int, end: int, b: PackedInt32Array, w: PackedFloa
 		if cached and f > 0.0 and f < 1.0 and not st_bones[s0].is_empty() and not st_bones[s1].is_empty():
 			var p := pos[i]
 			var al0 := clampf(p.distance_to(st_root[s0]) / st_far[s0], 0.0, 1.0)
+			var high := smoothstep(0.12, 0.26, p.y - head_y) if firm else 0.0
+			var al0 := clampf(p.distance_to(st_root[s0]) / st_far[s0], 0.0, 1.0)
+			if high > 0.0: al0 = minf(al0, lerpf(1.0, st_firm[s0], high))
 			var x0 := al0 * (n - 1) - 0.5
 			var j00 := clampi(floori(x0), 0, n - 2)
 			var fj0 := clampf(x0 - j00, 0.0, 1.0)
 			var al1 := clampf(p.distance_to(st_root[s1]) / st_far[s1], 0.0, 1.0)
+			if high > 0.0: al1 = minf(al1, lerpf(1.0, st_firm[s1], high))
 			var x1 := al1 * (n - 1) - 0.5
 			var j01 := clampi(floori(x1), 0, n - 2)
 			var fj1 := clampf(x1 - j01, 0.0, 1.0)
@@ -1245,6 +1319,7 @@ static func _skin_range(start: int, end: int, b: PackedInt32Array, w: PackedFloa
 		var wgt := 1.0 - f
 		if wgt > 0.0 and not st_bones[s0].is_empty():
 			var al := clampf(pos[i].distance_to(st_root[s0]) / st_far[s0], 0.0, 1.0)
+			if firm: al = minf(al, lerpf(1.0, st_firm[s0], smoothstep(0.12, 0.26, pos[i].y - head_y)))
 			var x := al * (n - 1) - 0.5
 			var j0 := clampi(floori(x), 0, n - 2)
 			var fj := clampf(x - j0, 0.0, 1.0)
@@ -1255,6 +1330,7 @@ static func _skin_range(start: int, end: int, b: PackedInt32Array, w: PackedFloa
 			slot = 2
 		if f > 0.0 and not st_bones[s1].is_empty():
 			var al := clampf(pos[i].distance_to(st_root[s1]) / st_far[s1], 0.0, 1.0)
+			if firm: al = minf(al, lerpf(1.0, st_firm[s1], smoothstep(0.12, 0.26, pos[i].y - head_y)))
 			var x := al * (n - 1) - 0.5
 			var j0 := clampi(floori(x), 0, n - 2)
 			var fj := clampf(x - j0, 0.0, 1.0)
@@ -1271,6 +1347,8 @@ static func _skin_range(start: int, end: int, b: PackedInt32Array, w: PackedFloa
 
 static func _strip_joints_values(flat_pos: PackedVector3Array, flat_info: PackedVector3Array, mem: Array, n: int) -> Dictionary:
 	var root := Vector3.ZERO; var rn := maxi(1, mem.size() / 10)
+static func _strip_joints_values(flat_pos: PackedVector3Array, flat_info: PackedVector3Array, mem: Array, n: int, root_share := 10) -> Dictionary:
+	var root := Vector3.ZERO; var rn := maxi(1, mem.size() / root_share)
 	var keys: Array[int] = []
 	keys.resize(mem.size())
 	for j in mem.size():
@@ -1337,7 +1415,7 @@ static func _strip_joints_values(flat_pos: PackedVector3Array, flat_info: Packed
 ## mane_rig.gd moves it. Carried accessories (Applejack's tie) are skinned the same way.
 const STRIP_EVERY := 0.10   # m of crest per strip (1 to 4 per lock)
 func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dictionary, locks: Array, carried: Dictionary) -> Dictionary:
-	var n := int(spec.chain)
+	var n := int(spec.chain)   # joints per strip (a flowing strand has FLOW_JOINTS)
 	var head_pose := sk.get_bone_global_pose(sk.find_bone(str(spec.bone)))
 	var ids: Array[int] = []
 	var spine: Array[Vector3] = []
@@ -1358,8 +1436,18 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 	var strip_list: Array = []
 	var mesh := ArrayMesh.new()
 	var tris_total := 0
+	# For _follow: up her neck (chest to head), the head bone's place on the crest, and how far
+	# below her head the mane's lowest hair hangs.
+	var up_axis := (spine[2] - spine[0]).normalized() if spine[2].distance_to(spine[0]) > 0.001 else Vector3.UP
+	var t_head := (seg_len[0] + seg_len[1]) / total
+	var mane_low := 0.0
+	for lock0: Array in locks:
+		for surf0: Dictionary in lock0:
+			var l0: PackedVector3Array = surf0.local
+			for i0 in (surf0.tris as PackedInt32Array): mane_low = minf(mane_low, (l0[i0] - spine[2]).dot(up_axis))
 	for li in locks.size():
 		var lock: Array = locks[li]
+		if lock.is_empty(): continue
 		# Its surfaces (and any accessory it carries) in hair-skeleton space, each compacted to the
 		# vertices its triangles use (one buffer per lock surface).
 		var surfs: Array = []
@@ -1418,6 +1506,13 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 		var linfo := _lock_info(surfs, sk, ids)
 		var lrule := _lock_rule(spec, linfo)
 		var k_strips := clampi(roundi((tmax - tmin) * total / STRIP_EVERY), 1, 4)
+		# A flowing lock isn't cut across: strands from her crown (the top of the crest) to the tips,
+		# side by side round her head (_sectors). Bows, buns and short or standing hair keep their springs.
+		var flow := bool(spec.get("flow", true)) and float(linfo.height) > FLOW_LENGTH and float(linfo.low) < FLOW_BELOW \
+			and not bool(lrule.keep) and is_equal_approx(float(lrule.stiff), 1.0)
+		var one := spec.has("strands")
+		n = FLOW_JOINTS if flow else int(spec.chain)
+		if flow: k_strips = int(spec.strands) if one else _sectors(surfs, spine)
 		var span := maxf(tmax - tmin, 0.0001)
 		# Each strip's vertices (nearest strip), its root (the tenth nearest the crest line) and joints.
 		var members: Array = []
@@ -1440,6 +1535,13 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 		for si in surfs.size():
 			var sf: Dictionary = surfs[si]
 			if bool(sf.acc): continue
+			if bool(sf.acc) and not sf.has("s0"): continue
+			if sf.has("s0"):   # flowing: already placed (_sectors)
+				if bool(sf.acc): continue
+				var s0f: PackedInt32Array = sf.s0; var pff: PackedFloat32Array = sf.pf
+				for i in s0f.size(): (members[mini(s0f[i] + (1 if pff[i] > 0.5 else 0), k_strips - 1)] as Array).append(base + i)
+				base += s0f.size()
+				continue
 			var p: PackedVector3Array = sf.pos
 			var info: PackedVector3Array = sf.info
 			var s0s := PackedInt32Array(); s0s.resize(p.size())
@@ -1468,6 +1570,11 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 		for k in k_strips:
 			var mem: Array = members[k]
 			var data: Variant = _strip_joints_values(flat_pos, flat_info, mem, n) if mem.size() >= 3 else null
+			var from_crown := flat_info
+			if flow:
+				from_crown = PackedVector3Array(); from_crown.resize(flat_pos.size())
+				for fi in flat_pos.size(): from_crown[fi] = Vector3(0, flat_pos[fi].distance_to(spine[3]), 0)
+			var data: Variant = _strip_joints_values(flat_pos, from_crown, mem, n, 40 if flow else 10) if mem.size() >= 3 else null
 			if data == null:
 				strips_here.append(null); continue
 			var root: Vector3 = data.root
@@ -1483,8 +1590,17 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 				skin.set_bind_name(bi, mskel.get_bone_name(bone))
 				skin.set_bind_pose(bi, Transform3D(Basis.IDENTITY, joints[j]).affine_inverse())
 				bones.append(bone)
-			var cr := _crest(root, spine, seg_len, total)
-			var bl := _crest_bones(cr.x, ids, seg_len, total)
+			# Which of her chest / neck / head each joint rides (2026-12-29, user: "I'd rather manes
+			# not crease"): by where the joint itself lies, not only the strip's root (_ride).
+			var jb: Array = []; var jrest: Array[Transform3D] = []; var twist := false
+			for j in n:
+				var jt := _ride(joints[j], spine, seg_len, total, up_axis, mane_low, t_head, FLOW_LOW if flow else 0.0)
+				var jbl := _crest_bones(jt, ids, seg_len, total)
+				var a0 := sk.get_bone_global_pose(int(jbl[0])); var a1 := sk.get_bone_global_pose(int(jbl[1]))
+				var jblend := a0.interpolate_with(a1, float(jbl[2])) if int(jbl[0]) != int(jbl[1]) else a0
+				jb.append(jbl); jrest.append(jblend.affine_inverse() * Transform3D(Basis.IDENTITY, joints[j]))
+				if j > 0 and (int(jbl[0]) != int(jb[0][0]) or int(jbl[1]) != int(jb[0][1]) or absf(float(jbl[2]) - float(jb[0][2])) > 0.02): twist = true
+			var bl: Array = jb[0]
 			var t0 := sk.get_bone_global_pose(int(bl[0])); var t1 := sk.get_bone_global_pose(int(bl[1]))
 			var blend := t0.interpolate_with(t1, float(bl[2])) if int(bl[0]) != int(bl[1]) else t0
 			var offsets: Array[Vector3] = []; var dirs: Array[Vector3] = []
@@ -1495,7 +1611,25 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 			var strip := {"bones": bones, "b0": int(bl[0]), "b1": int(bl[1]), "f": float(bl[2]), "rest_root": Transform3D(Basis.IDENTITY, root),
 				"build_inv": blend.affine_inverse(), "offsets": offsets, "dirs": dirs, "root": root, "far": far, "joints": joints,
 				"lock": li, "info": linfo, "keep": bool(lrule.keep), "stiff": float(lrule.stiff), "limit": float(lrule.limit), "push": float(lrule.push),
-				"jh": joints.map(func(j: Vector3) -> Vector3: return head_pose.affine_inverse() * j), "hold": 0}
+				"jh": joints.map(func(j: Vector3) -> Vector3: return head_pose.affine_inverse() * j), "hold": 0,
+				"jb": jb, "jrest": jrest, "twist": twist, "flow": flow}
+			if flow:
+				# How far each joint lies from her neck and her barrel as modelled: it never comes nearer.
+				var pel := sk.find_bone("mPelvis"); var clear: Array[Vector3] = []
+				for j in n:
+					var dn := Geometry3D.get_closest_point_to_segment(joints[j], spine[0], spine[2]).distance_to(joints[j])
+					var db := Geometry3D.get_closest_point_to_segment(joints[j], sk.get_bone_global_pose(pel).origin, spine[0]).distance_to(joints[j]) if pel >= 0 else 0.0
+					clear.append(Vector3(minf(dn, FLOW_NECK), minf(db, FLOW_BARREL), minf((head_pose * FLOW_SKULL_AT).distance_to(joints[j]), FLOW_SKULL)))
+				strip.clear = clear; strip.pelvis = pel; strip.chest = ids[0]; strip.head = ids[2]; strip.skull = FLOW_SKULL_AT
+				if not one:
+					# How bulky it is (mean distance of its hair from the strand): a thick poof bends less.
+					var bulk := 0.0; var every := maxi(1, mem.size() / 400); var counted := 0
+					for mi0 in range(0, mem.size(), every):
+						var hp := flat_pos[mem[mi0]]; var near := INF
+						for q in n - 1: near = minf(near, Geometry3D.get_closest_point_to_segment(hp, joints[q], joints[q + 1]).distance_to(hp))
+						bulk += near; counted += 1
+					strip.bulk = bulk / maxi(counted, 1) if bool(spec.get("bulky", true)) else 0.0
+					_loosen(strip, joints, spine, head_pose * FLOW_SKULL_AT, float(lrule.limit))
 			# Short strands (spikes, a fringe, curls) keep their shape: stiffer (spec "short", m of hair).
 			if spec.has("short") and far < float(spec.short): strip.stiff = maxf(float(strip.stiff), float(spec.get("short_stiff", 2.5)))
 			strips_here.append(strip)
@@ -1512,6 +1646,9 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 		var st_root: Array[Vector3] = []
 		var st_far: Array[float] = []
 		var st_bones: Array[PackedInt32Array] = []
+		var st_firm := PackedFloat32Array()
+		if flow and not one:
+			for k in k_strips: st_firm.append(float(strips_here[k].firm) if strips_here[k] != null else 0.0)
 		for k in k_strips:
 			var st: Variant = strips_here[k]
 			if st == null:
@@ -1529,6 +1666,7 @@ func _strip_rig(row: Dictionary, rig: MeshInstance3D, sk: Skeleton3D, spec: Dict
 			var s0s: PackedInt32Array = sf.get("s0", PackedInt32Array())
 			var pfs: PackedFloat32Array = sf.get("pf", PackedFloat32Array())
 			_skin_range(0, count, b, w, info, pos, s0s, pfs, tmin, span, k_strips, st_root, st_far, st_bones, n, first[0])
+			_skin_range(0, count, b, w, info, pos, s0s, pfs, tmin, span, k_strips, st_root, st_far, st_bones, n, first[0], st_firm, spine[2].y)
 			var src: Array = sf.arrays
 			var used: PackedInt32Array = sf.used
 			var orig_count := (src[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
@@ -1624,9 +1762,9 @@ static func _lock_info(surfs: Array, sk: Skeleton3D, ids: Array[int]) -> Diction
 		tris += (sf.tris as PackedInt32Array).size() / 3
 		var m: Material = sf.material
 		if m != null: mats.append(m.resource_name.to_lower())
-	if n == 0: return {"up": 0.0, "front": 0.0, "side": 0.0, "height": 0.0, "size": 0.0, "tris": 0, "mats": mats}
+	if n == 0: return {"up": 0.0, "front": 0.0, "side": 0.0, "height": 0.0, "low": 0.0, "size": 0.0, "tris": 0, "mats": mats}
 	c /= float(n)
-	return {"up": c.y - head.y, "front": (c.z - head.z) * fwd, "side": c.x - head.x, "height": hi.y - lo.y,
+	return {"up": c.y - head.y, "front": (c.z - head.z) * fwd, "side": c.x - head.x, "height": hi.y - lo.y, "low": lo.y - head.y,
 		"size": (hi - lo).length(), "tris": tris, "mats": mats}
 
 
@@ -1658,17 +1796,147 @@ static func _lock_rule(spec: Dictionary, info: Dictionary) -> Dictionary:
 	return out
 
 
+## Where on her neck crest (0 chest .. 1 top of head) a point of hair rides. Hair lying on her neck
+## or head rides the crest beside it (her neck turns under it). Hair hanging away from her neck (a
+## long curtain mane: Fluttershy) used to do the same, so a head turn was all taken up in the short
+## band beside her neck bones: a crease, the hair above it turning with her head and the hair below
+## it staying on her chest. Away from the crest it now rides by its height instead: with her head at
+## head height, less and less down to the mane's lowest hair, which stays with her chest: the turn
+## is spread along the whole length of the hair.
+## _crest: a stretch of the crest shares a point's place when it is within this share of the nearest one's distance.
+const CREST_BAND := 2.0
+## Flowing locks: longer than this (m, top to bottom) and hanging lower than this below her head bone;
+## joints per strand; how far up the crest the lowest hair rides (0 her chest, 1 her head); her
+## neck's and barrel's reach that they keep out of (m).
+const FLOW_LENGTH := 0.28
+const FLOW_BELOW := -0.04
+const FLOW_JOINTS := 9
+const FLOW_LOW := 0.5
+const FLOW_NECK := 0.15
+const FLOW_BARREL := 0.23
+const FLOW_SKULL := 0.19
+const FLOW_SKULL_AT := Vector3(0, 0.17, 0)   # the middle of her head, from her head bone
+const FOLLOW_NEAR := 0.07   # m from the crest line: on her neck (as before)
+const FOLLOW_FAR := 0.16    # m: hanging free (by height)
+## Places a flowing lock's hair on strands side by side round her head, and returns how many (1 to 4,
+## about one per FLOW_SECTOR degrees of hair). Many manes are one piece from the forelock over the crown
+## to the back: each part gets a strand down its own middle. The round is cut open where there is least hair.
+const FLOW_SECTOR := 70.0
+static func _sectors(surfs: Array, spine: Array[Vector3]) -> int:
+	const BINS := 36
+	var mid := Vector2(spine[2].x, spine[3].z)
+	var fwd := signf(spine[2].z - spine[0].z) if absf(spine[2].z - spine[0].z) > 0.001 else 1.0
+	var bins := PackedFloat32Array(); bins.resize(BINS); var sum := 0.0
+	for sf: Dictionary in surfs:
+		if bool(sf.acc): continue
+		for p: Vector3 in (sf.pos as PackedVector3Array):
+			var q := Vector2(p.x - mid.x, (p.z - mid.y) * fwd)
+			var w := maxf(q.length() - 0.05, 0.0)   # over her crown the angle means nothing
+			bins[clampi(floori((atan2(q.x, q.y) / TAU + 0.5) * BINS), 0, BINS - 1)] += w; sum += w
+	var k := 1; var cut := 0; var lo := 0.0; var hi := 1.0
+	if sum > 0.0:
+		# The emptiest stretch (three bins wide), then from there round to where it began.
+		var least := INF; var thin := sum * 0.004
+		var run := 0; var best_run := 0
+		for i in BINS * 2:
+			if bins[i % BINS] < thin:
+				run += 1
+				if run > best_run and run <= BINS: best_run = run; cut = (i - run / 2) % BINS
+			else: run = 0
+		if best_run == 0:
+			for i in BINS:
+				var three := bins[(i + BINS - 1) % BINS] + bins[i] + bins[(i + 1) % BINS]
+				if three < least: least = three; cut = i
+		var acc := 0.0; var from := -1; var to := BINS
+		for i in BINS:
+			acc += bins[(cut + i) % BINS]
+			if from < 0 and acc > sum * 0.02: from = i
+			if acc < sum * 0.98: to = i + 2
+		lo = float(from) / BINS; hi = minf(float(to) / BINS, 1.0)
+		k = clampi(roundi((hi - lo) * 360.0 / FLOW_SECTOR), 1, 4)
+	for sf: Dictionary in surfs:
+		var pos: PackedVector3Array = sf.pos
+		var s0 := PackedInt32Array(); s0.resize(pos.size())
+		var pf := PackedFloat32Array(); pf.resize(pos.size())
+		if k > 1:
+			for i in pos.size():
+				var q := Vector2(pos[i].x - mid.x, (pos[i].z - mid.y) * fwd)
+				var u := fposmod(atan2(q.x, q.y) / TAU + 0.5 - float(cut) / BINS, 1.0)
+				var x := clampf((u - lo) / maxf(hi - lo, 0.001), 0.0, 1.0) * k - 0.5
+				s0[i] = clampi(floori(x), 0, k - 2)
+				pf[i] = clampf(x - s0[i], 0.0, 1.0)
+		sf.s0 = s0; sf.pf = pf
+	return k
+
+
+## How freely each stretch of a strand moves: not where it lies on her head, more and more once it
+## hangs clear ("loose"). "air" (how much it streams) is less for short hair and for a forelock,
+## which would blow through her face; "quick" makes short hair answer faster; "side" is the side it
+## hangs on (0: down the middle of her back).
+const FLOW_ON_HEAD := 0.21
+const FLOW_BULK := 0.65
+static func _loosen(strip: Dictionary, joints: Array[Vector3], spine: Array[Vector3], skull: Vector3, limit: float) -> void:
+	var fwd := signf(spine[2].z - spine[0].z) if absf(spine[2].z - spine[0].z) > 0.001 else 1.0
+	var arc := PackedFloat32Array([0.0])
+	for j in range(1, joints.size()): arc.append(arc[j - 1] + joints[j].distance_to(joints[j - 1]))
+	var from := 0.06
+	for j in joints.size():
+		if joints[j].distance_to(skull) < FLOW_ON_HEAD and joints[j].y > spine[2].y: from = maxf(from, arc[j])
+	var hang := maxf(arc[arc.size() - 1] - from, 0.0)
+	var loose := PackedFloat32Array(); var front := 0.0; var side := 0.0; var total := 0.0
+	for j in range(1, joints.size()):
+		# Hair standing up from her crown (a poof, the foot of a ponytail) rides her head whole.
+		var free := smoothstep(0.0, 0.25, arc[j] - from) * (1.0 - smoothstep(0.02, 0.26, joints[j].y - spine[2].y))
+		loose.append(free)
+		front += (joints[j].z - spine[2].z) * fwd * free; side += (joints[j].x - spine[2].x) * free; total += free
+	if total > 0.0: front /= total; side /= total
+	strip.loose = loose
+	var firm := 0
+	while firm < loose.size() - 1 and loose[firm] < 0.02: firm += 1
+	strip.firm = float(firm) / loose.size()
+	strip.air = lerpf(0.5, 1.0, smoothstep(0.12, 0.5, hang)) * (1.0 - 0.7 * smoothstep(0.02, 0.14, front)) * limit
+	var thick := smoothstep(0.045, 0.085, float(strip.get("bulk", 0.0)))
+	strip.air = float(strip.air) * (1.0 - FLOW_BULK * thick); strip.give = 1.0 - FLOW_BULK * thick
+	strip.quick = lerpf(1.6, 1.0, smoothstep(0.15, 0.6, hang))
+	strip.side = side
+	# Kept off her barrel sideways only where it hangs well out on its own side; else straight out.
+	var beside := PackedByteArray()
+	for j in joints.size():
+		var off := joints[j].x - spine[2].x
+		beside.append(1 if off * side > 0.0 and absf(off) > 0.6 * float((strip.clear as Array)[j].y) else 0)
+	strip.beside = beside
+
+
+static func _ride(p: Vector3, spine: Array[Vector3], seg_len: Array[float], total: float, up_axis: Vector3, mane_low: float, t_head: float, low := 0.0) -> float:
+	var c := _crest(p, spine, seg_len, total)
+	var h := (p - spine[2]).dot(up_axis)   # below her head bone: negative
+	if h >= 0.0 or mane_low > -0.05: return c.x
+	var wide := t_head * lerpf(1.0, low, clampf(h / mane_low, 0.0, 1.0))
+	# Only ever further up her neck than the crest beside it: hair that grows on her head stays her head's.
+	return maxf(c.x, lerpf(c.x, wide, smoothstep(FOLLOW_NEAR, FOLLOW_FAR, c.y)))
+
+
 ## Where along her neck crest a point grows: Vector3(t 0 chest .. 1 top of head, distance, 0).
 static func _crest(p: Vector3, spine: Array[Vector3], seg_len: Array[float], total: float) -> Vector3:
-	var best := INF; var t := 0.0; var acc := 0.0
+	# Not simply the nearest point: on the inside of the crest's bend (beside her withers) the nearest
+	# point jumps from one stretch of the crest to another between two neighbouring hairs, which put
+	# them on different strips and tore a crease there when her head turned (2026-12-29). A stretch
+	# nearly as near as the nearest (within CREST_BAND of its distance) shares the place, so it
+	# changes smoothly there and is the nearest point's everywhere else.
+	var d0 := 0.0; var d1 := 0.0; var d2 := 0.0; var a0 := 0.0; var a1 := 0.0; var a2 := 0.0
+	var acc := 0.0
 	for i in 3:
 		var q := Geometry3D.get_closest_point_to_segment(p, spine[i], spine[i + 1])
-		var d := q.distance_to(p)
-		if d < best:
-			best = d
-			t = (acc + q.distance_to(spine[i])) / total
+		var d := q.distance_to(p); var at := acc + q.distance_to(spine[i])
+		if i == 0: d0 = d; a0 = at
+		elif i == 1: d1 = d; a1 = at
+		else: d2 = d; a2 = at
 		acc += seg_len[i]
-	return Vector3(t, best, 0.0)
+	var best := minf(d0, minf(d1, d2))
+	var band := best * CREST_BAND + 0.005
+	var w0 := maxf(0.0, 1.0 - (d0 - best) / band); var w1 := maxf(0.0, 1.0 - (d1 - best) / band); var w2 := maxf(0.0, 1.0 - (d2 - best) / band)
+	w0 *= w0; w1 *= w1; w2 *= w2
+	return Vector3((w0 * a0 + w1 * a1 + w2 * a2) / (w0 + w1 + w2) / total, best, 0.0)
 
 
 ## The hair bones to blend for a place on the crest: [bone a, bone b, share of b].

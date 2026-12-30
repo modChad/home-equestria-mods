@@ -55,11 +55,13 @@ func _attach(console: Node) -> void:
 	if not is_instance_valid(console) or _hooked.has(console): return
 	var field: Variant = console.get("field")
 	if not field is LineEdit or not console.has_method("_write"): return
-	var before: Array[Callable] = []
+	# The console's own handlers, with their connection flags (deferred, one-shot…), so they run as
+	# they would have and go back as they were (2026-12-21, security review finding 2).
+	var before: Array[Dictionary] = []
 	for c: Dictionary in (field as LineEdit).text_submitted.get_connections():
-		before.append(c.callable)
+		before.append({"callable": c.callable, "flags": int(c.flags)})
 	if before.is_empty(): return
-	for c: Callable in before: (field as LineEdit).text_submitted.disconnect(c)
+	for c: Dictionary in before: (field as LineEdit).text_submitted.disconnect(c.callable)
 	var ours := _submit.bind(console)
 	(field as LineEdit).text_submitted.connect(ours)
 	var row := {"field": field, "before": before, "ours": ours}
@@ -85,8 +87,10 @@ func _detach(console: Variant) -> void:
 	var field: Variant = row.get("field")
 	if is_instance_valid(field) and (field as LineEdit).text_submitted.is_connected(row.ours):
 		(field as LineEdit).text_submitted.disconnect(row.ours)
-		for c: Callable in row.before:
-			if c.is_valid() and not (field as LineEdit).text_submitted.is_connected(c): (field as LineEdit).text_submitted.connect(c)
+		for c: Dictionary in row.before:
+			var callable: Callable = c.callable
+			if callable.is_valid() and not (field as LineEdit).text_submitted.is_connected(callable):
+				(field as LineEdit).text_submitted.connect(callable, int(c.flags))
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null and row.has("proxy") and settings.get("debug_console") == row.proxy:
 		var back: Variant = row.get("settings_before")
@@ -97,8 +101,15 @@ func _detach(console: Variant) -> void:
 func _submit(line: String, console: Node) -> void:
 	var row: Dictionary = _hooked.get(console, {})
 	if not ours(line):
-		for c: Callable in row.get("before", []):
-			if c.is_valid(): c.call(line)
+		var spent: Array[Dictionary] = []
+		for c: Dictionary in row.get("before", []):
+			var callable: Callable = c.callable
+			if not callable.is_valid(): continue
+			if int(c.flags) & CONNECT_DEFERRED: callable.call_deferred(line)
+			else: callable.call(line)
+			if int(c.flags) & CONNECT_ONE_SHOT: spent.append(c)
+		# A one-shot handler is used up, as Godot would have disconnected it.
+		for c: Dictionary in spent: (row.before as Array).erase(c)
 		return
 	if not is_instance_valid(console): return
 	var field: LineEdit = console.get("field")

@@ -14,12 +14,23 @@ var _card_size: Label
 var _card_best: Label
 var _card_keys: Label
 var _card_time := -1.0
+var _ice: Label
+var _ice_bar := -1.0
+var _note_time := 0.0
+var _bait: Label
+var _charge_back: ColorRect
+var _charge: ColorRect
+var _charge_at := -1.0
 
 func _ready() -> void:
 	layer = 6
 	var root := Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(root)
 	_call = _label(64, Color("ffd34d")); root.add_child(_call)
 	_sub = _label(26, Color("fff6dc")); root.add_child(_sub)
+	_ice = _label(24, Color("dff3ff")); root.add_child(_ice)
+	_bait = _label(20, Color("fff6dc")); _bait.visible = false; root.add_child(_bait)
+	_charge_back = ColorRect.new(); _charge_back.color = Color(0.1, 0.08, 0.06, .55); _charge_back.visible = false; root.add_child(_charge_back)
+	_charge = ColorRect.new(); _charge.color = Color("ffd34d"); _charge_back.add_child(_charge)
 	_bar_back = ColorRect.new(); _bar_back.color = Color(0.1, 0.08, 0.06, .55); root.add_child(_bar_back)
 	_bar = ColorRect.new(); _bar_back.add_child(_bar)
 	_card = PanelContainer.new(); _card.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -42,6 +53,7 @@ func _plain(size: int, colour: Color) -> Label:
 
 ## The catch card: species, size, a best-ever note, and what to press.
 func card(fish_name: String, length_m: float, best_note: String, keys := "[LMB] Keep   ·   [RMB] Release", size_text := "") -> void:
+	clear_note()
 	_card_name.text = fish_name
 	_card_size.text = size_text if size_text != "" else "%d cm" % roundi(length_m * 100.0)
 	_card_size.visible = _card_size.text != ""
@@ -61,6 +73,7 @@ func _label(size: int, colour: Color) -> Label:
 
 func _hide_all() -> void:
 	_call.visible = false; _sub.visible = false; _bar_back.visible = false
+	_ice.visible = false
 	if _card != null: _card.visible = false
 
 ## "Bite!" with a pop-in; text under it says what to press.
@@ -71,12 +84,55 @@ func bite(sub_text := "Click to hook") -> void:
 func clear_call() -> void:
 	_call_time = -1.0; _call.visible = false; _sub.visible = false
 
+## A big fish is taking line.
+func running(on: bool) -> void:
+	if not on: clear_call(); return
+	_call.text = "It's running!"; _sub.text = "Let it go, then reel"; _call_time = 0.0
+	_call.visible = true; _sub.visible = true
+
+## How far back the rod is for a charged cast, 0..1, or < 0 to hide.
+func charge(value: float) -> void:
+	_charge_at = value; _charge_back.visible = value >= 0.0
+
+## What is on the hook, while the rod is ready ("" hides it).
+func bait(text: String) -> void:
+	_bait.text = text; _bait.visible = text != ""
+
 ## 0..1, or < 0 to hide.
 func tension(value: float) -> void:
 	_tension = value; _bar_back.visible = value >= 0.0
 
+## A line under the crosshair about the ice, with a bar while cutting (0..1).
+func ice(text: String, progress := -1.0) -> void:
+	_note_time = 0.0
+	_ice.text = text; _ice.visible = true
+	if (progress >= 0.0) != (_ice_bar >= 0.0): _bar_back.visible = progress >= 0.0
+	_ice_bar = progress
+
+func clear_ice() -> void:
+	if _ice_bar >= 0.0: _bar_back.visible = false; _ice_bar = -1.0
+	if _note_time <= 0.0: _ice.visible = false
+
+func clear_note() -> void:
+	if _note_time > 0.0: _note_time = 0.0; _ice.visible = false
+
+## The same line, for a few seconds.
+func note(text: String) -> void:
+	clear_ice(); _ice.text = text; _ice.visible = true; _note_time = 4.0
+
 func _process(delta: float) -> void:
 	var size := get_viewport().get_visible_rect().size
+	if _note_time > 0.0:
+		_note_time -= delta
+		if _note_time <= 0.0: _ice.visible = false
+	if _bait.visible: _bait.size = Vector2(size.x, 30); _bait.position = Vector2(0, size.y * .80)
+	if _charge_at >= 0.0:
+		_charge_back.size = Vector2(200, 12); _charge_back.position = Vector2((size.x - 200) * .5, size.y * .5 + 64)
+		_charge.size = Vector2(196 * clampf(_charge_at, 0, 1), 8); _charge.position = Vector2(2, 2)
+	if _ice.visible: _ice.size = Vector2(size.x, 36); _ice.position = Vector2(0, size.y * .5 + 46)
+	if _ice_bar >= 0.0:
+		_bar_back.size = Vector2(200, 12); _bar_back.position = Vector2((size.x - 200) * .5, size.y * .5 + 88)
+		_bar.size = Vector2(196 * clampf(_ice_bar, 0, 1), 8); _bar.position = Vector2(2, 2); _bar.color = Color("9fdcf5")
 	if _call_time >= 0.0:
 		_call_time += delta
 		# Pop in, then a gentle pulse so it reads as urgent without flashing.

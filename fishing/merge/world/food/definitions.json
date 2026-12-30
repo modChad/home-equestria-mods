@@ -185,5 +185,294 @@
 		],
 		"price_bits": 0,
 		"model": "../../../mods/fishing/models/log"
+	},
+	"aquarium": {
+		"name": "Fish tank",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A glass tank on a wooden cabinet, with room for six fish. Stand it in your home, then use E on the glass to put a fish in or take one out. (Fishing mod)",
+		"mass": 18.0,
+		"size_m": [
+			0.97,
+			1.06,
+			0.47
+		],
+		"price_bits": 100,
+		"model": "../../../mods/fishing/models/aquarium"
+	},
+	"fish-mackerel": {
+		"name": "Mackerel",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A quick, striped sea fish that swims in shoals. (Fishing mod)",
+		"mass": 0.4,
+		"size_m": [
+			0.05,
+			0.08,
+			0.42
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/mackerel"
+	},
+	"fish-flounder": {
+		"name": "Flounder",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A flat fish from the sandy sea bed, with both eyes on one side. (Fishing mod)",
+		"mass": 0.7,
+		"size_m": [
+			0.23,
+			0.05,
+			0.46
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/flounder"
+	},
+	"fish-sea_bass": {
+		"name": "Sea bass",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A strong silver fish of the surf. (Fishing mod)",
+		"mass": 1.9,
+		"size_m": [
+			0.1,
+			0.18,
+			0.64
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/sea_bass"
+	},
+	"fish-koi": {
+		"name": "Koi",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A white and orange koi from Cantertown's water. Made for ponds and tanks. (Fishing mod)",
+		"mass": 1.5,
+		"size_m": [
+			0.11,
+			0.18,
+			0.58
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/koi"
+	},
+	"fish-duchess": {
+		"name": "The Duchess",
+		"category": "fish",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "The old pike of the lakes, with a little gold on her brow. A legend. (Fishing mod)",
+		"mass": 9.0,
+		"size_m": [
+			0.17,
+			0.24,
+			1.38
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/duchess"
+	},
+	"fish-silver_comet": {
+		"name": "The Silver Comet",
+		"category": "fish",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "The great salmon of the rivers, silver from nose to tail. A legend. (Fishing mod)",
+		"mass": 8.0,
+		"size_m": [
+			0.17,
+			0.26,
+			1.15
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/silver_comet"
+	},
+	"fish-stormsail": {
+		"name": "Stormsail",
+		"category": "fish",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "The sailfish of the storms. A legend. (Fishing mod)",
+		"mass": 30.0,
+		"size_m": [
+			0.19,
+			0.6,
+			2.2
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/stormsail"
+	},
+	"junk-gem": {
+		"name": "Sparkling gem",
+		"category": "junk",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A pink gem the water carried down from the hills. (Fishing mod)",
+		"mass": 0.05,
+		"size_m": [
+			0.09,
+			0.06,
+			0.09
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/gem"
+	},
+	"junk-bottle": {
+		"name": "Bottle from the water",
+		"category": "junk",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A bottle that carried a message. The Angler's Log keeps what they said. (Fishing mod)",
+		"mass": 0.3,
+		"size_m": [
+			0.08,
+			0.24,
+			0.08
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/bottle"
+	},
+	"fishing-rod": {
+		"name": "Fishing rod",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Your own rod, for any water. Take it in your hand: click to cast, hold to throw farther, right click for bait. (Fishing mod)",
+		"mass": 0.8,
+		"size_m": [
+			0.12,
+			1.7,
+			0.12
+		],
+		"price_bits": 60,
+		"model": "../household/fishing-rod"
+	},
+	"garden-pond": {
+		"name": "Garden pond kit",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Stones and a liner for a small pond. Hold it on your own plot and click on flat ground to dig it. (Fishing mod)",
+		"mass": 12.0,
+		"size_m": [
+			0.6,
+			0.23,
+			0.4
+		],
+		"price_bits": 80,
+		"model": "../../../mods/fishing/models/pond_kit"
+	},
+	"derby-trophy": {
+		"name": "Derby trophy",
+		"category": "tools",
+		"stack": 4,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "First place at the Horseville fishing derby. Stand it in your home. (Fishing mod)",
+		"mass": 1.0,
+		"size_m": [
+			0.24,
+			0.34,
+			0.15
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/trophy"
+	},
+	"fish-timberpike": {
+		"name": "Timberpike",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A pike of bark, twigs and moss from the Everfree lake. It watches you. (Fishing mod)",
+		"mass": 2.4,
+		"size_m": [
+			0.13,
+			0.22,
+			0.98
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/timberpike"
+	},
+	"fish-lantern_eel": {
+		"name": "Lantern eel",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A long black eel that carries its own light. From the Everfree lake. (Fishing mod)",
+		"mass": 1.2,
+		"size_m": [
+			0.07,
+			0.16,
+			1.09
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/lantern_eel"
+	},
+	"fish-ghost_carp": {
+		"name": "Ghost carp",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A pale carp you can see straight through. From the Everfree lake. (Fishing mod)",
+		"mass": 0.9,
+		"size_m": [
+			0.13,
+			0.2,
+			0.66
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/ghost_carp"
+	},
+	"fish-old_grimfin": {
+		"name": "Old Grimfin",
+		"category": "fish",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "The ancient sturgeon of the Everfree lake. A legend. (Fishing mod)",
+		"mass": 60.0,
+		"size_m": [
+			0.4,
+			0.5,
+			2.5
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/old_grimfin"
 	}
 }

@@ -156,7 +156,7 @@ func turn(step: int) -> void:
 	_page = wrapi(_page + step, 0, _pages().size()); _show_page()
 	preload("res://world/audio/interaction_sounds.gd").play_at(self, "page")
 
-func _pages() -> Array: return TABLE.fish_ids() + ["_junk"]
+func _pages() -> Array: return TABLE.fish_ids() + ["_junk", "_bottles"]
 
 func _st() -> Dictionary: return state_source.call()
 
@@ -210,18 +210,30 @@ func _show_page() -> void:
 		_pic_fish = (load("res://mods/fishing/models/hat.scn") as PackedScene).instantiate(); _pic_root.add_child(_pic_fish)
 		_pic_fish.scale = Vector3.ONE * 1.6
 		return
+	if id == "_bottles":
+		_labels.title.text = "Messages"
+		var read: Array = st.get("bottles", []) if st.get("bottles") is Array else []
+		_labels.sub.text = "%d of %d found" % [read.size(), TABLE.bottles().size()]
+		var notes: PackedStringArray = []
+		for n: Variant in read.slice(maxi(0, read.size() - 5)): notes.append(str(TABLE.bottles()[clampi(int(n), 0, TABLE.bottles().size() - 1)].text))
+		_labels.hint.text = "\n\n".join(notes) if not notes.is_empty() else "Bottles turn up on the hook now and then."
+		_labels.hint.add_theme_font_size_override("font_size", 20)
+		_pic_fish = (load("res://mods/fishing/models/bottle.scn") as PackedScene).instantiate(); _pic_root.add_child(_pic_fish); _pic_fish.scale = Vector3.ONE * 2.4; _pic_fish.position.y = -.26
+		return
+	_labels.hint.add_theme_font_size_override("font_size", 26)
 	var caught := int(counts.get(id, 0)) > 0
-	var is_rare := TABLE.rare().has(id)
-	var row: Dictionary = TABLE.rare()[id] if is_rare else TABLE.species()[id]
+	var legend := TABLE.legends().has(id)
+	var is_rare := legend or TABLE.rare().has(id)
+	var row: Dictionary = TABLE.row(id)
 	_labels.title.text = TABLE.name_of(id) if caught or not is_rare else "???"
-	_labels.sub.text = "Rare" if is_rare else ""
+	_labels.sub.text = "Legend" if legend else "Rare" if is_rare else ""
 	if caught:
 		_labels.best.text = "Best:  %d cm" % roundi(float(bests.get(id, 0.0)) * 100.0)
 		_labels.count.text = "Caught:  %d" % int(counts.get(id, 0))
 		var f: Dictionary = firsts.get(id, {})
 		if not f.is_empty():
 			var h := float(f.get("hour", 12.0))
-			_labels.first.text = "First:  day %d, %02d:%02d, in the %s" % [int(f.get("day", 0)) + 1, int(h), int(fmod(h, 1.0) * 60.0), str(f.get("water", "water"))]
+			_labels.first.text = "First:  day %d, %02d:%02d, in the %s" % [_day_shown(int(f.get("day", 0))), int(h), int(fmod(h, 1.0) * 60.0), TABLE.WATER_LABELS.get(str(f.get("water", "water")), str(f.get("water", "water")))]
 	else:
 		_labels.best.text = "Not caught yet."
 	_labels.hint.text = str(row.get("hint", ""))
@@ -258,6 +270,13 @@ func _page_text() -> String:
 	var id: String = _pages()[_page]
 	var st := _st()
 	if id == "_junk": return "Odds & ends"
+	if id == "_bottles": return "Messages found: %d" % ((st.get("bottles", []) as Array).size() if st.get("bottles") is Array else 0)
 	var n := int((st.get("count", {}) as Dictionary).get(id, 0)) if st.get("count") is Dictionary else 0
 	var best := float((st.get("best", {}) as Dictionary).get(id, 0.0)) if st.get("best") is Dictionary else 0.0
 	return "%s\n%s" % [TABLE.name_of(id) if n > 0 else "???", ("Best %d cm · %d caught" % [roundi(best * 100.0), n]) if n > 0 else "Not caught yet"]
+
+## The day as the game counts it (devanon's 0.7.1 fix: a new world starts on calendar day 34, so
+## "day + 1" read "day 35").
+func _day_shown(day: int) -> int:
+	var clock: Node = get_node_or_null("/root/TimeOfDay")
+	return int(clock.call("day_number", day)) if clock != null and clock.has_method("day_number") else day + 1

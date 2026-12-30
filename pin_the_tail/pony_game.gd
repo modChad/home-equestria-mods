@@ -13,17 +13,13 @@ const ESSENCE := preload("res://world/life/essence.gd")
 const ART := preload("res://mods/pin_the_tail/art.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 
-## Shop-room metres (main.gd POSTER_AT is on the west wall at x -6.295, facing +x).
-## She starts this far out from the wall, in front of the poster.
-const START_OUT := 2.2
-## Blindfolded, she stops this far from the wall to pin.
-const REACH_OUT := 0.75
+## Where she starts and pins from depends on the wall the poster is on: main.gd floor_plan().
 ## Ponies further than this from the poster are not taken (they would wander across town).
 const JOIN_RANGE := 30.0
-## Her aim: sideways wander while walking blind (metres, standard deviation, clamped), and how far
+## Her aim: sideways wander while walking blind (metres, standard deviation, clamped to the
+## floor plan's side_limit), and how far
 ## the pin lands from where she ends up, sideways and up or down.
 const WANDER_SIDE := 0.55
-const WANDER_LIMIT := 1.8
 const PIN_SPREAD := Vector2(0.18, 0.22)
 ## Some ponies are steadier than others (multiplies the spread).
 const STEADINESS := {"twilight_sparkle": 0.8, "applejack": 0.85, "pinkie_pie": 0.7, "rarity": 1.0,
@@ -102,16 +98,19 @@ func _take(id: String, actor: Node3D, nav: Node) -> void:
 	nav.call("stay")
 	nav.set("command_owner", OWNER + id)
 	nav.set("wander_enabled", false)
-	_turn.spot = _floor_point(START_OUT, 0.0)
+	var plan: Dictionary = game.call("floor_plan")
+	_turn.spot = _floor_point(float(plan.start_out), float(plan.start_side))
 	nav.call("go_to", _turn.spot, _enum(nav, "Gait", "WALK", 1))
 	print("[pin_the_tail] %s is having a go" % id)
 
 
 ## A floor point in front of the poster: `out` metres from the wall, `side` metres along it
-## (positive = toward the shop's back wall, the viewer's right).
+## (positive = the viewer's right; on the west wall that is toward the shop's back wall).
 func _floor_point(out: float, side: float) -> Vector3:
 	var at: Vector3 = game.call("poster_at")
-	return game.call("room_point", Vector3(at.x + out, 0.90, at.z - side))
+	var n: Vector3 = game.call("poster_out")
+	var right := Vector3(n.z, 0.0, -n.x)
+	return game.call("room_point", Vector3(at.x, 0.90, at.z) + n * out + right * side)
 
 
 func _physics_process(delta: float) -> void:
@@ -150,8 +149,10 @@ func _physics_process(delta: float) -> void:
 			nav.set("face_point", here + Vector3(cos(float(_turn.spin)), 0.0, sin(float(_turn.spin))) * 2.0)
 			if float(_turn.t) > SPIN_SECONDS:
 				var steady: float = float(STEADINESS.get(_turn.id, 1.0))
-				_turn.side = clampf(_rng.randfn(0.0, WANDER_SIDE * steady), -WANDER_LIMIT, WANDER_LIMIT)
-				_turn.goal = _floor_point(REACH_OUT, float(_turn.side))
+				var plan: Dictionary = game.call("floor_plan")
+				var limit := float(plan.side_limit)
+				_turn.side = clampf(_rng.randfn(0.0, WANDER_SIDE * steady), -limit, limit)
+				_turn.goal = _floor_point(float(plan.reach_out), float(_turn.side))
 				nav.set("face_point", Vector3.INF)
 				nav.call("go_to", _turn.goal, _enum(nav, "Gait", "WALK", 1))
 				_next("grope")

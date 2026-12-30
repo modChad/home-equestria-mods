@@ -11,7 +11,7 @@ signal changed(state: String)
 ## A held catch was dropped by a reset (the rod went back to the rack): main.gd keeps it.
 signal dropped(fish: Dictionary)
 const TABLE := preload("res://mods/fishing/catch_table.gd")
-const MAX_LINE: float = 16.0
+const MAX_LINE: float = 24.0
 const BITE_WINDOW: float = 3.5
 const WATER := 1 << 15
 var state: String = "ready"
@@ -31,6 +31,15 @@ var fish: Dictionary = {}       # the fish on the line from the bite on: {id, na
 var nibble: float = -1.0        # >= 0 while a nibble dip plays (seconds into it)
 var thrash: float = 0.0         # 0..1, how hard a hooked fish is pulling right now
 var landed_at: Vector3 = Vector3.INF
+var ice: Node                   # ice.gd: the holes, while the lake is frozen
+var hole: Vector3 = Vector3.INF # the hole this cast went into (kept until the next cast), else INF
+var bait: String = ""           # catch_table.gd baits(): what is on the hook (rod_play.gd sets it)
+var gone: Callable              # -> Array: legends that already bit this season (main.gd)
+var strain: float = 0.0         # 0..1: reeling against a running fish; at 1 it slips the hook
+var _run: float = 0.0           # seconds left of a big fish's run
+var _run_in: float = 0.0
+var _flight: float = 0.0        # seconds the float flies to the hole
+var _under: float = 0.0         # metres of line a hooked fish has taken under the ice
 var _nibbles: Array = []        # wait clock times of the nibbles to come
 var _rod_last: Vector3
 var _ready: bool = false
@@ -40,7 +49,7 @@ func reset(tip: Vector3) -> void:
 	if state == "landed" and not fish.is_empty():
 		var held: Dictionary = fish; fish = {}
 		dropped.emit(held)
-	bobber = tip; velocity = Vector3.ZERO; tension = 0; remaining = 0; thrash = 0; nibble = -1
+	bobber = tip; velocity = Vector3.ZERO; tension = 0; remaining = 0; thrash = 0; nibble = -1; _under = 0; strain = 0; _run = 0
 	_rod_last = tip; _ready = true; _lifting = false; fish = {}; _nibbles = []
 	_set_state("ready")
 
@@ -53,9 +62,32 @@ func cast(tip: Vector3, direction: Vector3, strength: float = 1.0) -> bool:
 	# Pitch sets the throw: looking down 40 deg drops it ~3 m out, level ~9 m, up 20 deg ~13 m.
 	var pitch := asin(clampf(direction.normalized().y, -1.0, 1.0))
 	var angle := clampf(pitch + deg_to_rad(28.0), deg_to_rad(-10.0), deg_to_rad(55.0))
-	var speed := clampf(lerpf(4.0, 10.5, inverse_lerp(deg_to_rad(-40.0), deg_to_rad(20.0), pitch)), 3.5, 10.5) * clampf(strength, .7, 1.3)
+	var speed := clampf(lerpf(4.0, 10.5, inverse_lerp(deg_to_rad(-40.0), deg_to_rad(20.0), pitch)), 3.5, 10.5) * clampf(strength, .7, 1.35)
 	velocity = horizontal * speed * cos(angle) + Vector3.UP * speed * sin(angle)
-	clock = 0; landed_at = Vector3.INF; _set_state("casting"); return true
+	clock = 0; landed_at = Vector3.INF; hole = Vector3.INF
+	if is_instance_valid(ice) and ice.frozen():
+		# Frozen over: a hole near the aim draws the float in. Without one it hits the ice (tick).
+		var holder := str(rod.get("holder")) if is_instance_valid(rod) else "player"
+		hole = ice.aim(tip, direction, not holder.is_empty() and holder != "player")
+		if hole.is_finite():
+			var to := hole - tip
+			_flight = clampf(Vector2(to.x, to.z).length() / 8.0, .45, 1.2)
+			velocity = Vector3(to.x, to.y + 4.9 * _flight * _flight, to.z) / _flight
+	_set_state("casting"); return true
+
+func running() -> bool: return _run > 0.0
+func in_hole() -> bool: return hole.is_finite()
+func lifting() -> bool: return _lifting
+
+## The float is on the water: note what lives here and start waiting.
+func _touch_down(collider: Object, tip: Vector3) -> void:
+	water_y = bobber.y; remaining = tip.distance_to(bobber); landed_at = bobber
+	water_kind = TABLE.water_kind(collider, bobber)
+	water_depth = _depth_below(bobber)
+	wait_time = _bite_wait(5.0, 13.0); clock = 0
+	_nibbles = []
+	for i in rng.randi_range(0, 2): _nibbles.append(rng.randf_range(1.5, wait_time - 1.0))
+	_set_state("waiting")
 
 ## The sweep argument is the rod's own (kept for the shape); this line sweeps itself.
 func tick(delta: float, tip: Vector3, _sweep: Callable) -> void:
@@ -64,20 +96,24 @@ func tick(delta: float, tip: Vector3, _sweep: Callable) -> void:
 	clock += delta
 	if state == "ready": bobber = tip
 	elif state == "casting":
+		if hole.is_finite():
+			if clock >= _flight:
+				bobber = hole
+				var under := _water_at(hole)
+				_touch_down(under, tip)
+			else: bobber = hole - velocity * (_flight - clock) + Vector3.UP * 4.9 * (_flight * _flight - clock * clock)
+			_rod_last = tip
+			return
 		velocity.y -= 9.8 * delta
 		var next: Vector3 = bobber + velocity * delta
 		var hit: Dictionary = _ray(bobber, next)
 		if not hit.is_empty():
 			bobber = hit.position
 			if (hit.collider as CollisionObject3D).collision_layer & WATER:
-				water_y = bobber.y; remaining = tip.distance_to(bobber); landed_at = bobber
-				water_kind = TABLE.water_kind(hit.collider)
-				water_depth = _depth_below(bobber)
-				wait_time = _bite_wait(5.0, 13.0); clock = 0
-				_nibbles = []
-				for i in rng.randi_range(0, 2): _nibbles.append(rng.randf_range(1.5, wait_time - 1.0))
-				_set_state("waiting")
-			else: reset(tip)
+				_touch_down(hit.collider, tip)
+			else:
+				if (hit.collider as Node).is_in_group("ice_slab"): changed.emit("ice")
+				reset(tip)
 		else: bobber = next
 		if tip.distance_to(bobber) > MAX_LINE or clock > 5: reset(tip)
 	elif state == "waiting":
@@ -91,7 +127,8 @@ func tick(delta: float, tip: Vector3, _sweep: Callable) -> void:
 			var dip := sin(clamp(nibble, 0.0, .45) / .45 * PI) * .03 if nibble >= 0.0 else 0.0
 			bobber.y = water_y + .025 + sin(clock * 2.8) * .013 - dip
 			if clock >= wait_time:
-				fish = TABLE.pick(water_kind, water_depth, _hour(), rng, _moon())
+				fish = TABLE.pick(water_kind, water_depth, _hour(), rng, _moon(), _season(),
+					{"rain": _rain(), "bait": bait, "legends": _players(), "gone": gone.call() if gone.is_valid() else []})
 				if fish.is_empty():  # nothing lives here (the sea): try again later
 					clock = 0; wait_time = _bite_wait(8.0, 15.0)
 				else:
@@ -117,7 +154,37 @@ func tick(delta: float, tip: Vector3, _sweep: Callable) -> void:
 		tension = maxf(0.0, distance - remaining)
 		if tension > 2.5:
 			changed.emit("lost"); reset(tip)
+		elif _players() and fights(): _fight(delta, tip)
 	_rod_last = tip
+
+func _players() -> bool: return is_instance_valid(rod) and str(rod.get("holder")) == "player"
+
+## Big fish and legends make runs; small ones and junk never do.
+func fights() -> bool:
+	return not fish.get("junk", false) and (bool(fish.get("legend", false)) or float(fish.get("size_t", 0.0)) > .5)
+
+## A run: the fish takes line for a second or two. Reeling against it builds strain (reel()), and
+## too much slips the hook; waiting it out costs only the line it took. Ponies' fish never run.
+func _fight(delta: float, tip: Vector3) -> void:
+	strain = maxf(0.0, strain - delta * .3)
+	if strain >= 1.0: return
+	var big := bool(fish.get("legend", false))
+	if _run > 0.0:
+		_run -= delta; thrash = 1.0
+		var out := delta * (1.4 if big else .9)
+		if hole.is_finite(): _under = minf(_under + out, 8.0); remaining += out
+		else:
+			var away := Vector3(bobber.x - tip.x, 0, bobber.z - tip.z)
+			var next := bobber + away.normalized() * out
+			if away.length() > .1 and tip.distance_to(next) < MAX_LINE - 1.0 and _water_at(Vector3(next.x, water_y, next.z)) != null: bobber = next; remaining += out
+		if _run <= 0.0: changed.emit("run_over")
+		return
+	if _lifting: return
+	_run_in -= delta
+	if _run_in <= 0.0:
+		_run = rng.randf_range(1.2, 2.0) if big else rng.randf_range(.8, 1.4)
+		_run_in = rng.randf_range(1.8, 3.2) if big else rng.randf_range(2.5, 4.5)
+		changed.emit("run")
 
 ## The mod's own state after a player's catch: the fish hangs on a short line at the rod tip until
 ## it is kept or released (main.gd). The game's hands do nothing in a state they don't know, so
@@ -127,15 +194,23 @@ func land(caught_fish: Dictionary) -> void:
 
 func hook() -> bool:
 	if state != "bite": return false
-	clock = 0; tension = 0; _set_state("hooked"); return true
+	clock = 0; tension = 0
+	# From a hole the fish runs under the ice: wind that line in first, then lift it out.
+	if hole.is_finite(): _under = 1.5 + 2.5 * float(fish.get("size_t", .3)); remaining += _under
+	_run_in = rng.randf_range(.8, 1.8); _run = 0.0; strain = 0.0
+	_set_state("hooked"); return true
 
 ## Metres collected by turning the reel (mouse wheel / the other hand).
 func reel(metres: float, tip: Vector3) -> bool:
 	if state not in ["waiting", "bite", "hooked"] or metres <= 0 or not is_finite(metres): return false
 	var has_fish: bool = state == "hooked"
 	metres = minf(metres, .35)
+	if has_fish and _run > 0.0:
+		strain += metres * (.95 if fish.get("legend", false) else .75)
+		if strain >= 1.0: changed.emit("slipped"); changed.emit("lost"); reset(tip); return true
 	if has_fish: metres *= lerpf(1.0, .55, thrash)  # a pulling fish gives line back slowly
 	remaining = maxf(0, remaining - metres)
+	if hole.is_finite(): return _reel_from_hole(metres, tip, has_fish)
 	var toward: Vector3 = tip - bobber
 	var distance: float = toward.length()
 	if not _lifting and Vector2(toward.x, toward.z).length() > 1.5:
@@ -145,6 +220,22 @@ func reel(metres: float, tip: Vector3) -> bool:
 		if state == "bite": fish = {}; _set_state("waiting")
 	if distance > .001:
 		bobber += toward.normalized() * minf(metres, toward.length())
+	return _reeled_in(tip, has_fish)
+
+## Out of a hole: the line under the ice first, then straight up until the fish is clear of the
+## edge, then to the rod.
+func _reel_from_hole(metres: float, tip: Vector3, has_fish: bool) -> bool:
+	if _under > 0.0:
+		_under = maxf(0.0, _under - metres); return true
+	_lifting = true
+	if state == "bite": fish = {}; _set_state("waiting")
+	var clear_at := minf(water_y + .15 + (float(fish.get("length", 0.0)) if has_fish else 0.0), tip.y - .2)
+	if bobber.y < clear_at - .001: bobber = Vector3(hole.x, minf(bobber.y + metres, clear_at), hole.z)
+	else: bobber = bobber.move_toward(tip, metres)
+	remaining = maxf(remaining, tip.distance_to(bobber))   # lifting is not a pull on the line
+	return _reeled_in(tip, has_fish)
+
+func _reeled_in(tip: Vector3, has_fish: bool) -> bool:
 	if tip.distance_to(bobber) <= .65:
 		var at: Vector3 = bobber
 		var landed: Dictionary = fish
@@ -168,6 +259,25 @@ func _depth_below(at: Vector3) -> float:
 	var hit := rod.get_world_3d().direct_space_state.intersect_ray(q)
 	return at.y - float(hit.position.y) if not hit.is_empty() else 2.0
 
+func _water_at(at: Vector3) -> Object:
+	if not is_instance_valid(rod): return null
+	var hit := rod.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * .5, at + Vector3.DOWN * .5, WATER))
+	return hit.collider if not hit.is_empty() else null
+
+func _season() -> String:
+	if is_instance_valid(rod) and rod.is_inside_tree():
+		var seasons: Node = rod.get_tree().get_first_node_in_group("season_state")
+		if seasons != null and seasons.has_method("season"): return str(seasons.call("season"))
+	return ""
+
+## 0..1, how hard it rains on the float.
+func _rain() -> float:
+	if not is_instance_valid(rod) or not rod.is_inside_tree(): return 0.0
+	var weather: Node = rod.get_tree().get_first_node_in_group("weather")
+	if weather == null or not weather.has_method("precipitation_at"): return 0.0
+	var falling: Variant = weather.call("precipitation_at", bobber)
+	return clampf(float((falling as Vector3).x), 0.0, 1.0) if falling is Vector3 else 0.0
+
 func _hour() -> float:
 	if is_instance_valid(rod) and rod.is_inside_tree():
 		var tod: Node = rod.get_tree().root.get_node_or_null("TimeOfDay")
@@ -186,7 +296,8 @@ const PONY_WAIT := Vector2(30.0, 60.0)
 func _bite_wait(lo: float, hi: float) -> float:
 	if is_instance_valid(rod) and not str(rod.get("holder")).is_empty() and str(rod.get("holder")) != "player":
 		return rng.randf_range(PONY_WAIT.x, PONY_WAIT.y)
-	return rng.randf_range(lo, hi)
+	# Rain brings them up, and so does something tasty on the hook.
+	return rng.randf_range(lo, hi) * lerpf(1.0, .6, clampf(_rain() * 2.0, 0.0, 1.0)) * (.8 if bait != "" else 1.0)
 
 func _set_state(next: String) -> void:
 	if next == state: return

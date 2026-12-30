@@ -40,6 +40,7 @@ const CARP = {
 		[.40, .182, .112, .012], [.55, .160, .096, .008], [.70, .108, .064, .004], [.80, .064, .037, .0], [.87, .044, .021, .0]],
 	"back": Color("5e4d22"), "band": Color("c4923a"), "belly": Color("f0dfaa"), "cheek": Color("d29e4c"),
 	"fin": Color("6f5a2e"), "fin_tip": Color("b9874c"),
+	"scales": .6,
 	"dorsals": [[.36, .70, .085, false]], "anal": [.67, .76, .065], "adipose": false,
 	"barbels": [[.012, .30, .055, .02]],  # [t, angle round the ring from the bottom, length, droop] as fractions
 	
@@ -69,7 +70,7 @@ const SUNFISH = {
 	"belly_v": -.05, "back_v": .3,
 	"fin": Color("4e6a58"), "fin_tip": Color("9ab08e"), "low_fin": Color("cf7a35"), "low_fin_tip": Color("e9a05a"),
 	"dorsals": [[.26, .70, .11, true]], "anal": [.52, .72, .09], "adipose": false,
-	"marks": [[.27, .42, .10, Color("1d2423")], [.305, .42, .04, Color("d23a2a")]],  # [t, angle from top / PI, size, colour]
+	"marks": [[.29, .36, .085, Color("1d2423")], [.325, .36, .034, Color("d2582a")]],  # [t, angle from top / PI, size, colour]
 	"spots": 22, "spot": Color("e8843a"), "spot_size": .03,
 	"eye_t": .11, "eye_size": .055, "tail_fork": .12,
 }
@@ -81,6 +82,7 @@ const GOLDEN_CARP = {
 		[.40, .182, .112, .012], [.55, .160, .096, .008], [.70, .108, .064, .004], [.80, .064, .037, .0], [.87, .044, .021, .0]],
 	"back": Color("c98a1c"), "band": Color("f2c13e"), "belly": Color("fff0b8"), "cheek": Color("f5b23a"),
 	"fin": Color("d9962a"), "fin_tip": Color("ffd970"),
+	"scales": .45,
 	"dorsals": [[.36, .70, .085, false]], "anal": [.67, .76, .065], "adipose": false,
 	"barbels": [[.012, .30, .055, .02]],
 	"spots": 0, "eye_t": .11, "eye_size": .036, "tail_fork": .42,
@@ -102,6 +104,153 @@ const MOONLIT_CATFISH = {
 	"shine": {"metallic": .25, "roughness": .35, "glow": Color("9fc4ff"), "glow_energy": .3},
 }
 
+## Mackerel (sea): slim and blue-green, dark tiger bars on the back, a silver belly.
+const MACKEREL = {
+	"id": "mackerel", "length": 0.35,
+	"stations": [[0.0, .010, .008, .0], [.05, .050, .038, .0], [.14, .084, .062, .002], [.28, .106, .074, .004],
+		[.42, .106, .072, .004], [.57, .086, .054, .002], [.71, .052, .032, .0], [.81, .026, .018, .0], [.88, .018, .012, .0]],
+	"back": Color("1f5a68"), "band": Color("7fb8bd"), "belly": Color("f3f6f4"), "cheek": Color("a9cfd0"),
+	"belly_v": -.1, "back_v": .32, "bars": 11, "bar": Color("12313c"),
+	"fin": Color("48757c"), "fin_tip": Color("9fc3c4"),
+	"dorsals": [[.30, .42, .075, true], [.60, .68, .045, false]], "anal": [.61, .69, .045], "adipose": true,
+	"spots": 0, "eye_t": .085, "eye_size": .04, "tail_fork": .62,
+}
+
+## Sea bass: a strong silver fish with a spiny front dorsal and fine scales.
+const SEA_BASS = {
+	"id": "sea_bass", "length": 0.55,
+	"stations": [[0.0, .014, .012, -.006], [.04, .060, .044, -.006], [.12, .108, .070, .0], [.25, .138, .086, .006],
+		[.40, .142, .084, .008], [.55, .122, .070, .004], [.70, .080, .046, .002], [.80, .050, .028, .0], [.87, .038, .017, .0]],
+	"back": Color("46545e"), "band": Color("a9b6bd"), "belly": Color("f7f7f2"), "cheek": Color("c2ccd0"),
+	"belly_v": -.15, "back_v": .38, "scales": .55,
+	"fin": Color("5d6a72"), "fin_tip": Color("a3afb5"),
+	"dorsals": [[.29, .47, .10, true], [.52, .67, .075, false]], "anal": [.62, .72, .06], "adipose": false,
+	"spots": 0, "eye_t": .10, "eye_size": .042, "tail_fork": .34,
+}
+
+## Flounder: lies flat on the sea bed, sandy and speckled, both eyes on top, a fringe all round.
+const FLOUNDER = {
+	"id": "flounder", "length": 0.40,
+	"stations": [[0.0, .012, .022, .0], [.05, .026, .080, .0], [.14, .040, .160, .0], [.28, .048, .226, .0],
+		[.44, .048, .236, .0], [.60, .040, .186, .0], [.73, .030, .104, .0], [.82, .022, .046, .0], [.88, .016, .030, .0]],
+	"back": Color("8f7748"), "band": Color("a98f5c"), "belly": Color("f4ecd8"), "cheek": Color("b79c68"),
+	"belly_v": -.45, "back_v": .1,
+	"fin": Color("7d6a44"), "fin_tip": Color("c2ab78"), "flat": true,
+	"dorsals": [], "adipose": false,
+	"spots": 26, "spot": Color("5f4c2c"), "spot_size": .03,
+	"eye_t": .13, "eye_size": .036, "eye_angle": .13, "tail_fork": .06, "tail_round": true,
+}
+
+## Koi: the carp's shape in white with orange-red patches. Cantertown's ornamental ponds.
+const KOI = {
+	"id": "koi", "length": 0.50,
+	"stations": [[0.0, .018, .017, -.010], [.04, .066, .056, -.008], [.12, .114, .088, .0], [.25, .148, .104, .008],
+		[.40, .154, .104, .010], [.55, .136, .088, .006], [.70, .092, .060, .004], [.80, .056, .035, .0], [.87, .040, .020, .0]],
+	"back": Color("fbf6ec"), "band": Color("fdfaf3"), "belly": Color("ffffff"), "cheek": Color("fbe6da"),
+	"patch": Color("e8501f"), "scales": .3,
+	"fin": Color("f6efe4"), "fin_tip": Color("ffffff"),
+	"dorsals": [[.36, .68, .085, false]], "anal": [.67, .76, .06], "adipose": false,
+	"barbels": [[.012, .30, .055, .02]],
+	"spots": 0, "eye_t": .11, "eye_size": .036, "tail_fork": .36,
+}
+
+## Legend of the lake: the Duchess, a very old pike, long and green with pale flecks.
+const DUCHESS = {
+	"id": "duchess", "length": 1.20,
+	"stations": [[0.0, .012, .022, -.008], [.05, .026, .034, -.006], [.12, .044, .042, .0], [.22, .072, .056, .002],
+		[.38, .086, .064, .004], [.55, .086, .062, .004], [.70, .068, .046, .002], [.81, .036, .024, .0], [.88, .028, .014, .0]],
+	"back": Color("33502c"), "band": Color("6f8f46"), "belly": Color("f2edc9"), "cheek": Color("93ab58"),
+	"belly_v": -.35, "back_v": .3, "scales": .3,
+	"fin": Color("8a4a2a"), "fin_tip": Color("cf8246"),
+	"dorsals": [[.66, .78, .085, false]], "anal": [.67, .78, .07], "adipose": false,
+	"spots": 34, "spot": Color("e6e3a4"), "spot_size": .016,
+	"eye_t": .115, "eye_size": .018, "eye_angle": .27, "tail_fork": .36, "crown": Color("f2c13e"),
+	"shine": {"metallic": .1, "roughness": .4},
+}
+
+## Legend of the river: the Silver Comet, a great salmon with a streak of light down its side.
+const SILVER_COMET = {
+	"id": "silver_comet", "length": 1.0,
+	"stations": [[0.0, .010, .008, -.004], [.04, .046, .034, -.004], [.11, .084, .058, .0], [.23, .112, .074, .004],
+		[.38, .120, .076, .006], [.53, .106, .066, .004], [.67, .074, .046, .002], [.79, .042, .026, .0], [.87, .032, .015, .0]],
+	"back": Color("3b4f86"), "band": Color("c9d8f4"), "belly": Color("ffffff"), "cheek": Color("b9caf0"),
+	"belly_v": -.4, "back_v": .3,
+	"fin": Color("5a6ca6"), "fin_tip": Color("dbe6ff"),
+	"dorsals": [[.42, .55, .085, false]], "anal": [.64, .73, .06], "adipose": true,
+	"spots": 26, "spot": Color("fff3b8"), "spot_size": .012,
+	"eye_t": .085, "eye_size": .024, "tail_fork": .5,
+	"shine": {"metallic": .45, "roughness": .26, "glow": Color("a9c4ff"), "glow_energy": .22},
+}
+
+## Legend of the sea: Stormsail, a sailfish with a storm-blue sail and a long bill.
+const STORMSAIL = {
+	"id": "stormsail", "length": 1.70,
+	"stations": [[0.0, .012, .012, .0], [.05, .034, .028, .0], [.13, .064, .044, .0], [.26, .084, .054, .002],
+		[.42, .080, .052, .002], [.58, .062, .040, .0], [.72, .038, .026, .0], [.82, .022, .018, .0], [.88, .017, .012, .0]],
+	"back": Color("1c2f5e"), "band": Color("4c79b4"), "belly": Color("eef3f8"), "cheek": Color("6f96c6"),
+	"belly_v": -.15, "back_v": .25,
+	"fin": Color("24407c"), "fin_tip": Color("7fd0e8"),
+	"dorsals": [[.20, .66, .26, true]], "anal": [.62, .71, .05], "adipose": false,
+	"bill": .17, "spots": 22, "spot": Color("9fe4f2"), "spot_size": .010,
+	"eye_t": .10, "eye_size": .018, "tail_fork": .78, "tail_span": .34,
+	"shine": {"metallic": .3, "roughness": .32, "glow": Color("5fb6e0"), "glow_energy": .16},
+}
+
+## Everfree lake: the timberpike, a pike of bark, twigs and moss, kin to the timberwolves.
+const TIMBERPIKE := {
+	"id": "timberpike", "length": 0.85,
+	"stations": [[0.0, .014, .024, -.006], [.05, .028, .036, -.004], [.12, .046, .044, .0], [.22, .074, .058, .002],
+		[.38, .088, .066, .004], [.55, .086, .062, .004], [.70, .068, .046, .002], [.81, .038, .026, .0], [.88, .030, .016, .0]],
+	"back": Color("5a4230"), "band": Color("80603f"), "belly": Color("b59a70"), "cheek": Color("6d5136"),
+	"belly_v": -.5, "back_v": .3, "bark": Color("3a2a1e"),
+	"fin": Color("4d6b35"), "fin_tip": Color("8fae4e"),
+	"dorsals": [[.66, .78, .085, true]], "anal": [.67, .78, .07], "adipose": false,
+	"spots": 0, "twigs": 9, "moss": Color("6f9140"),
+	"eye_t": .115, "eye_size": .024, "eye_angle": .27, "eye_glow": Color("9dff5a"), "tail_fork": .30,
+}
+
+## Everfree lake: the lantern eel, long and black, with a little light carried before its face.
+const LANTERN_EEL := {
+	"id": "lantern_eel", "length": 0.95,
+	"stations": [[0.0, .010, .010, .0], [.03, .026, .022, .0], [.08, .036, .028, .0], [.18, .040, .030, .001],
+		[.35, .040, .029, .001], [.55, .036, .025, .0], [.72, .028, .018, .0], [.84, .020, .011, .0], [.91, .015, .006, .0]],
+	"back": Color("15161f"), "band": Color("242838"), "belly": Color("4b5068"), "cheek": Color("2c3146"),
+	"belly_v": -.45, "back_v": .2,
+	"fin": Color("1d2030"), "fin_tip": Color("56649a"),
+	"dorsals": [[.24, .88, .034, false]], "anal": [.42, .88, .028], "adipose": false,
+	"spots": 16, "spot": Color("8fe8e0"), "spot_size": .009, "spot_glow": .9,
+	"eye_t": .055, "eye_size": .016, "eye_glow": Color("7fe0d4"), "tail_fork": .0, "tail_round": true, "tail_span": .045,
+	"lure": Color("ffb84d"),
+}
+
+## Everfree lake: the ghost carp, pale and see-through, its bones showing.
+const GHOST_CARP := {
+	"id": "ghost_carp", "length": 0.55,
+	"stations": [[0.0, .020, .018, -.012], [.04, .070, .060, -.010], [.12, .122, .092, .0], [.25, .158, .110, .010],
+		[.40, .166, .110, .012], [.55, .146, .094, .008], [.70, .098, .062, .004], [.80, .060, .036, .0], [.87, .044, .021, .0]],
+	"back": Color("c6dcec"), "band": Color("dcebf4"), "belly": Color("f2f8fb"), "cheek": Color("e2eef6"),
+	"belly_v": -.25, "back_v": .3,
+	"fin": Color("cfe2ee"), "fin_tip": Color("f4fbff"), "ghost": .42,
+	"dorsals": [[.36, .70, .085, false]], "anal": [.67, .76, .065], "adipose": false,
+	"spots": 0, "eye_t": .11, "eye_size": .034, "eye_glow": Color("6cc4f0"), "tail_fork": .34,
+	"shine": {"roughness": .3, "glow": Color("9fd4f0"), "glow_energy": .28},
+}
+
+## Legend of the Everfree: Old Grimfin, an ancient sturgeon in bone plates, mossy, one eye gone white.
+const OLD_GRIMFIN := {
+	"id": "old_grimfin", "length": 2.20,
+	"stations": [[0.0, .008, .010, -.010], [.06, .022, .026, -.006], [.13, .046, .050, .0], [.22, .072, .072, .004],
+		[.36, .086, .080, .008], [.52, .080, .070, .006], [.67, .056, .046, .002], [.79, .032, .026, .0], [.88, .022, .014, .0]],
+	"back": Color("2c3536"), "band": Color("4c5a57"), "belly": Color("a9ac9a"), "cheek": Color("5f6b64"),
+	"belly_v": -.45, "back_v": .25, "scales": .25,
+	"fin": Color("2a3334"), "fin_tip": Color("66786f"),
+	"dorsals": [[.68, .79, .075, false]], "anal": [.70, .79, .055], "adipose": false,
+	"barbels": [[.055, .62, .045, .015], [.070, .66, .040, .012]],
+	"plates": Color("c9c3a8"), "moss": Color("5c7a3c"), "scars": 3,
+	"spots": 0, "eye_t": .125, "eye_size": .015, "eye_glow": Color("ffb347"), "eye_blind": true, "tail_fork": .45,
+	"shine": {"metallic": .05, "roughness": .5},
+}
+
 static func build(spec: Dictionary) -> Node3D:
 	var root = Node3D.new(); root.name = "Fish_" + str(spec.id)
 	var L: float = spec.length
@@ -119,14 +268,85 @@ static func build(spec: Dictionary) -> Node3D:
 	_eyes(root, spec, L)
 	_spots(root, spec, L)
 	_marks(root, spec, L)
+	if spec.has("ghost"): _ghost(root, body, fins, spec, L)
+	if spec.has("twigs") or spec.has("moss") or spec.has("plates"): _overgrown(root, spec, L)
+	if spec.has("lure"):
+		var ls = SurfaceTool.new(); ls.begin(Mesh.PRIMITIVE_TRIANGLES); var base := _surface(spec, L, .045, 0.0)
+		var tip := base + Vector3(0, .058, -.085) * L
+		_tube(ls, [base - Vector3(0, .004, 0) * L, base + Vector3(0, .040, -.018) * L, base + Vector3(0, .062, -.050) * L, tip], .0035 * L, .0018 * L, spec.band)
+		var stalk = MeshInstance3D.new(); stalk.name = "Stalk"; stalk.mesh = ls.commit(); stalk.material_override = _material(); root.add_child(stalk)
+		var bulb = _ball(.013 * L, spec.lure); bulb.name = "Lure"; bulb.position = tip; _glow(bulb, spec.lure, .55); root.add_child(bulb)
 	if spec.has("barbels"): root.add_child(_barbels(spec, L))
+	if spec.has("bill"):
+		var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var from := Vector3(0, .004 * L, (-.5 + .02) * L)
+		_tube(st, [from, from + Vector3(0, .002, -float(spec.bill) * .5) * L, from + Vector3(0, .002, -float(spec.bill)) * L], .011 * L, .002 * L, spec.back)
+		var bill = MeshInstance3D.new(); bill.name = "Bill"; bill.mesh = st.commit(); bill.material_override = _material(); root.add_child(bill)
+	if spec.has("crown"):
+		# The Duchess wears a little gold on her brow: three pale-gold scales.
+		for i in 3:
+			var g = _ball(.010 * L, spec.crown, 8, 12); (g.material_override as StandardMaterial3D).metallic = .4
+			var p = _surface(spec, L, .15 + .018 * i, 0.0); g.position = p + Vector3(0, .001 * L, 0); g.scale = Vector3(1.0, .5, 1.0) * (1.2 - .25 * i); root.add_child(g)
 	return root
+
+static func _glow(mi: MeshInstance3D, colour: Color, energy: float) -> void:
+	var m: StandardMaterial3D = mi.material_override; m.emission_enabled = true; m.emission = colour; m.emission_energy_multiplier = energy
+
+## See-through skin over a skeleton: a spine, ribs following the body, a skull.
+static func _ghost(root: Node3D, body: MeshInstance3D, fins: MeshInstance3D, spec: Dictionary, L: float) -> void:
+	for mi: MeshInstance3D in [body, fins]:
+		var m: StandardMaterial3D = mi.material_override
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color.a = float(spec.ghost); m.backlight_enabled = false
+	body.sorting_offset = .01
+	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var bone := Color("f7fbf2"); var spine: Array = []
+	for i in 13: spine.append(Vector3(0, (_lift_at(spec, lerpf(.17, .87, i / 12.0)) + .012) * L, (-.5 + lerpf(.17, .87, i / 12.0)) * L))
+	_tube(st, spine, .010 * L, .005 * L, bone)
+	for i in 11:
+		var t := lerpf(.22, .76, i / 10.0); var top := Vector3(0, (_lift_at(spec, t) + .012) * L, (-.5 + t) * L)
+		for side in [-1.0, 1.0]:
+			var rib: Array = [top]
+			for k in 4: var a: float = lerpf(.45, .82, k / 3.0) * PI * float(side); var p := _surface(spec, L, t, a); rib.append(Vector3(p.x * .74, (p.y - top.y) * .74 + top.y, p.z + .012 * L * k))
+			if t < .62: _tube(st, rib, .0045 * L, .002 * L, bone)
+		var up := _surface(spec, L, t, 0.0); _tube(st, [top, Vector3(0, lerpf(top.y, up.y, .72), top.z + .018 * L)], .0035 * L, .0015 * L, bone)
+	var mi = MeshInstance3D.new(); mi.name = "Bones"; mi.mesh = st.commit(); mi.material_override = _material(); _glow(mi, bone, .35); root.add_child(mi)
+	var skull = _ball(.052 * L, bone); skull.name = "Skull"; skull.scale = Vector3(.72, .85, 1.25); skull.position = Vector3(0, (_lift_at(spec, .115) + .004) * L, (-.5 + .115) * L); _glow(skull, bone, .3); root.add_child(skull)
+
+## Twigs, moss and bone plates standing on the back and sides.
+static func _overgrown(root: Node3D, spec: Dictionary, L: float) -> void:
+	var rng = RandomNumberGenerator.new(); rng.seed = hash(str(spec.id) + "wood")
+	var st = SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var any := false
+	for i in int(spec.get("twigs", 0)):
+		var t := lerpf(.24, .60, i / maxf(1.0, float(spec.twigs) - 1.0)) + rng.randf_range(-.012, .012); var a := rng.randf_range(-.38, .38)
+		var p := _surface(spec, L, t, a); var out := Vector3(sin(a) * .8, 1.0, .55 + rng.randf_range(-.15, .15)).normalized(); var h := rng.randf_range(.045, .085) * L
+		_tube(st, [p - out * .010 * L, p + out * h * .55, p + out * h + Vector3(0, .004, .006) * L], .0055 * L, .0018 * L, spec.back.lerp(Color.BLACK, .15)); any = true
+		var fork := p + out * h * .5; _tube(st, [fork, fork + (out + Vector3(rng.randf_range(-.8, .8), 0, .5)).normalized() * h * .45], .003 * L, .0012 * L, spec.back)
+	if any:
+		var wood = MeshInstance3D.new(); wood.name = "Twigs"; wood.mesh = st.commit(); wood.material_override = _material(); root.add_child(wood)
+	if spec.has("plates"):
+		# Three rows of bone plates, the largest along the spine.
+		var cone := CylinderMesh.new(); cone.top_radius = .06; cone.bottom_radius = .5; cone.height = 1.0; cone.radial_segments = 4; cone.rings = 1
+		var m = StandardMaterial3D.new(); m.albedo_color = spec.plates; m.roughness = .7
+		for row: Array in [[0.0, 11, .050], [.40 * PI, 12, .036], [-.40 * PI, 12, .036]]:
+			for i in int(row[1]):
+				var t := lerpf(.19, .80 if row[0] != 0.0 else .66, i / (float(row[1]) - 1.0)); var p := _surface(spec, L, t, row[0]); var out := Vector3(p.x, p.y - _lift_at(spec, t) * L, 0).normalized()
+				var s: float = float(row[2]) * L * lerpf(1.0, .55, i / (float(row[1]) - 1.0)); var mi = MeshInstance3D.new(); mi.name = "Plate"; mi.mesh = cone; mi.material_override = m
+				mi.basis = Basis(Quaternion(Vector3.UP, out)) * Basis.from_scale(Vector3(s * .8, s * .62, s * 1.4)); mi.position = p + out * s * .16; root.add_child(mi)
+	if spec.has("moss"):
+		var tuft := SphereMesh.new(); tuft.radius = .5; tuft.height = 1.0; tuft.radial_segments = 8; tuft.rings = 4
+		var m = StandardMaterial3D.new(); m.albedo_color = spec.moss; m.roughness = 1.0
+		for i in 16:
+			var t := rng.randf_range(.18, .74); var a := rng.randf_range(-.75, .75); var p := _surface(spec, L, t, a); var out := Vector3(p.x, p.y - _lift_at(spec, t) * L, 0).normalized()
+			var s := rng.randf_range(.018, .036) * L; var mi = MeshInstance3D.new(); mi.name = "Moss"; mi.mesh = tuft; mi.material_override = m
+			mi.basis = Basis(Quaternion(Vector3.UP, out)) * Basis.from_scale(Vector3(s, s * .34, s * 1.5)); mi.position = p; root.add_child(mi)
 
 static func _material(cull := true) -> StandardMaterial3D:
 	var m = StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = .55
 	m.rim_enabled = true; m.rim = .25; m.rim_tint = .6
-	if not cull: m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.rim_enabled = false
+	if not cull:
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.rim_enabled = false
+		# Light comes through a fin, so its two sides match (they used to differ by a shade or two).
+		m.backlight_enabled = true; m.backlight = Color(.55, .55, .55)
 	return m
 
 ## Catmull-Rom through the stations' column idx at t (stations need not be evenly spaced).
@@ -161,9 +381,15 @@ static func _body_colour(spec: Dictionary, v: float, t: float) -> Color:
 	if spec.has("bars") and v > bv and t > .2 and t < .82:
 		var bar = smoothstep(.35, .8, sin((t - .2) / .62 * PI * float(spec.bars) * 2.0 - PI * .5))
 		col = col.lerp(spec.bar, bar * smoothstep(bv, bv + .3, v) * .75)
-	if spec.has("scales") and v > bv:
-		var sc = absf(sin(t * 70.0 + sin(acos(clampf(v, -1, 1)) * 9.0) * 1.2))
-		col = col.lerp(spec.scales, smoothstep(.9, 1.0, sc) * .35)
+	if spec.has("bark"):
+		# Long broken grooves, like bark.
+		var groove := absf(sin(v * 13.0 + sin(t * 17.0) * .9 + sin(t * 43.0 + v * 6.0) * .5))
+		col = col.lerp(spec.bark, (1.0 - smoothstep(.10, .38, groove)) * .85)
+	if spec.has("patch"):
+		# Koi: a few soft-edged blots over the back.
+		for blot: Array in [[.10, .9, .10], [.31, .55, .13], [.52, .95, .12], [.73, .6, .09]]:
+			var d := Vector2((t - blot[0]) / blot[2], (v - blot[1]) / 1.05).length() + .12 * sin(t * 41.0 + v * 5.0)
+			col = col.lerp(spec.patch, 1.0 - smoothstep(.78, .98, d))
 	# Cheek: a soft blush behind the eye.
 	var cheek = (1.0 - smoothstep(.0, .07, absf(t - .17))) * (1.0 - smoothstep(.15, .5, absf(v + .05)))
 	return col.lerp(spec.cheek, cheek * .8)
@@ -199,9 +425,36 @@ static func _body(spec: Dictionary, L: float) -> MeshInstance3D:
 	st.add_vertex(Vector3(0, _lift_at(spec, t_end) * L, (-.5 + t_end) * L))
 	for k in RING:
 		st.add_index(centre_i); st.add_index(base + k + 1); st.add_index(base + k)
-	var mi = MeshInstance3D.new(); mi.name = "Body"; mi.mesh = st.commit(); mi.material_override = _material()
+	var mi = MeshInstance3D.new(); mi.name = "Body"; mi.mesh = st.commit(); mi.material_override = _scaled(spec) if spec.has("scales") else _material()
 	_check_winding(mi)
 	return mi
+
+## Overlapping scales, drawn once as a small tile and laid over the body's colours.
+static var _scale_tile: Image
+static func _scaled(spec: Dictionary) -> StandardMaterial3D:
+	if _scale_tile == null:
+		const N = 64
+		_scale_tile = Image.create(N, N, true, Image.FORMAT_RGB8)
+		for y in N:
+			for x in N:
+				# Two rows of scales to a tile, the second set over half a scale.
+				var shade = 1.0
+				for row in 3:
+					var c := Vector2(N * .5 if row % 2 else 0.0, row * N * .5)
+					for shift in [-N, 0, N]:
+						var d := Vector2(x - c.x - shift, (y - c.y) * 1.05).length() / (N * .5)
+						if y >= c.y - 1.0 or row == 0: shade = minf(shade, 1.0 - .55 * (1.0 - smoothstep(.0, .13, absf(d - .93))))
+				_scale_tile.set_pixel(x, y, Color(shade, shade, shade))
+		_scale_tile.generate_mipmaps()
+	var m := _material()
+	var soft: Image = _scale_tile.duplicate()
+	var k: float = spec.scales
+	for y in soft.get_height():
+		for x in soft.get_width():
+			var g := lerpf(1.0, soft.get_pixel(x, y).r, k); soft.set_pixel(x, y, Color(g, g, g))
+	soft.generate_mipmaps()
+	m.albedo_texture = ImageTexture.create_from_image(soft); m.uv1_scale = Vector3(16, 15, 1)
+	return m
 
 ## Flip every triangle if the first one faces inward (keeps the loft order honest).
 static func _check_winding(mi: MeshInstance3D) -> void:
@@ -241,7 +494,7 @@ static func _fins(spec: Dictionary, L: float) -> MeshInstance3D:
 	var lift = _lift_at(spec, t_end) * L
 	var fork: float = spec.get("tail_fork", .3)
 	# Caudal (tail): a broad fan, forked or rounded.
-	var span = .23 * L; var reach = .17 * L
+	var span = float(spec.get("tail_span", .23)) * L; var reach = .17 * L
 	var tail_pts: Array
 	if spec.get("tail_round", false):
 		tail_pts = [Vector3(0, lift + .03 * L, tail_z - .02 * L), Vector3(0, lift + span * .42, tail_z + reach * .8), Vector3(0, lift + span * .2, tail_z + reach * 1.05),
@@ -254,6 +507,17 @@ static func _fins(spec: Dictionary, L: float) -> MeshInstance3D:
 	var top = func(t: float) -> Vector3: return _surface(spec, L, t, 0.0) + Vector3.DOWN * .004 * L
 	var low = func(t: float) -> Vector3: return _surface(spec, L, t, PI) + Vector3.UP * .004 * L
 	# Dorsals: [t0, t1, height, spiny]. Spiny ones get a row of points along the edge.
+	if spec.get("flat", false):
+		# Flounder: a wavy fringe along both edges instead of dorsal and anal fins.
+		for side in [-1.0, 1.0]:
+			var edge: Array = []; var outer: Array = []
+			for i in 15:
+				var t = lerpf(.12, .78, i / 14.0)
+				var p = _surface(spec, L, t, side * PI * .5); edge.append(p - Vector3(side * .006 * L, 0, 0))
+				outer.append(p + Vector3(side * (.055 * sin(PI * i / 14.0) + .012 + .006 * (i % 2)) * L, 0, .012 * L))
+			for i in 14:
+				for v in [[edge[i], 0], [outer[i], 1], [edge[i + 1], 0], [edge[i + 1], 0], [outer[i], 1], [outer[i + 1], 1]]:
+					st.set_color(spec.fin_tip if v[1] else spec.fin); st.set_normal(Vector3.UP); st.add_vertex(v[0])
 	for d in spec.get("dorsals", [[.40, .57, .09, false]]):
 		var d0: Vector3 = top.call(d[0]); var d1: Vector3 = top.call(d[1]); var h: float = d[2] * L
 		if d[3]:
@@ -273,8 +537,7 @@ static func _fins(spec: Dictionary, L: float) -> MeshInstance3D:
 		var a0: Vector3 = top.call(.71); var a1: Vector3 = top.call(.77)
 		_fin(st, spec, [a0, a0 + Vector3(0, .028 * L, .03 * L), a1])
 	var an: Array = spec.get("anal", [.62, .73, .058])
-	var n0: Vector3 = low.call(an[0]); var n1: Vector3 = low.call(an[1])
-	_fin(st, low_spec, [n0, n0 + Vector3(0, -an[2] * L, an[2] * .8 * L), n1 + Vector3(0, -an[2] * .3 * L, .02 * L), n1])
+	if not spec.get("flat", false): _anal(st, low_spec, an, low, L)
 	# Paired fins: pectorals behind the gills, pelvics mid-belly; angled out and down.
 	for side in [-1.0, 1.0]:
 		var pa = _surface(spec, L, .24, side * PI * .62); var pb = _surface(spec, L, .29, side * PI * .62)
@@ -283,6 +546,10 @@ static func _fins(spec: Dictionary, L: float) -> MeshInstance3D:
 		_fin(st, low_spec, [qa, qa + Vector3(side * .035 * L, -.045 * L, .055 * L), qb + Vector3(side * .01 * L, -.012 * L, .03 * L), qb])
 	var mi = MeshInstance3D.new(); mi.name = "Fins"; mi.mesh = st.commit(); mi.material_override = _material(false)
 	return mi
+
+static func _anal(st: SurfaceTool, low_spec: Dictionary, an: Array, low: Callable, L: float) -> void:
+	var n0: Vector3 = low.call(an[0]); var n1: Vector3 = low.call(an[1])
+	_fin(st, low_spec, [n0, n0 + Vector3(0, -an[2] * L, an[2] * .8 * L), n1 + Vector3(0, -an[2] * .3 * L, .02 * L), n1])
 
 ## Whiskers: [t, angle round from the bottom (fraction of PI), length, droop], mirrored both sides.
 static func _barbels(spec: Dictionary, L: float) -> MeshInstance3D:
@@ -338,21 +605,34 @@ static func _eyes(root: Node3D, spec: Dictionary, L: float) -> void:
 	for side in [-1.0, 1.0]:
 		var at = _surface(spec, L, t, side * PI * float(spec.get("eye_angle", .36)))
 		var out = Vector3(side, .25, -.15).normalized()
-		var white = _ball(r, Color("fbfaf4")); white.name = "Eye"; white.position = at - out * r * .35; white.scale = Vector3(.75, 1, 1); root.add_child(white)
-		var pupil = _ball(r * .6, Color("1a1a22")); pupil.name = "Pupil"; pupil.position = at + out * r * .12 + Vector3(0, 0, -r * .12); pupil.scale = Vector3(.6, 1, 1); root.add_child(pupil)
+		if spec.get("flat", false): out = Vector3(side * .25, 1, -.1).normalized()
+		if spec.has("eye_glow"):
+			# Everfree eyes: one lit colour, no white. An old fish may have lost one.
+			var blind: bool = spec.get("eye_blind", false) and side < 0.0
+			var lit = _ball(r, Color("d9dcd2") if blind else spec.eye_glow); lit.name = "Eye"; lit.position = at - out * r * .3; lit.scale = Vector3(.75, 1, 1)
+			if not blind: _glow(lit, spec.eye_glow, .35)
+			root.add_child(lit)
+			if not blind: var slit = _ball(r * .62, Color("15180f")); slit.name = "Pupil"; slit.position = at + out * r * .14; slit.scale = Vector3(.55, 1.0, .34); root.add_child(slit)
+			continue
+		var white = _ball(r, Color("fbfaf4")); white.name = "Eye"; white.position = at - out * r * .35; white.scale = Vector3(.75, 1, 1) if not spec.get("flat", false) else Vector3(1, .75, 1); root.add_child(white)
+		var pupil = _ball(r * .6, Color("1a1a22")); pupil.name = "Pupil"; pupil.position = at + out * r * .12 + Vector3(0, 0, -r * .12); pupil.scale = Vector3(.6, 1, 1) if not spec.get("flat", false) else Vector3(1, .6, 1); root.add_child(pupil)
 		var shine = _ball(r * .2, Color.WHITE, 6, 10); shine.name = "Shine"; shine.position = at + out * r * .4 + Vector3(0, r * .3, -r * .3); root.add_child(shine)
 
 static func _spots(root: Node3D, spec: Dictionary, L: float) -> void:
 	var rng = RandomNumberGenerator.new(); rng.seed = hash(spec.id)
 	var mat = StandardMaterial3D.new(); mat.albedo_color = spec.get("spot", Color.BLACK); mat.roughness = .6
+	if spec.has("spot_glow"): mat.emission_enabled = true; mat.emission = spec.spot; mat.emission_energy_multiplier = float(spec.spot_glow)
 	var s = SphereMesh.new(); s.radius = float(spec.get("spot_size", .016)) * .5 * L; s.height = float(spec.get("spot_size", .016)) * L; s.rings = 6; s.radial_segments = 12
-	var placed = 0; var tries = 0
+	var placed = 0; var tries = 0; var taken: Array[Vector3] = []
 	while placed < int(spec.spots) and tries < 400:
 		tries += 1
 		var t = rng.randf_range(.3, .84)
 		var a = rng.randf_range(-1.2, 1.2)  # round the ring from the top, radians
 		if absf(a) > .9 and t < .4: continue
 		var p = _surface(spec, L, t, a)
+		# Spread out: the body narrows toward the tail, where they used to bunch.
+		if taken.any(func(o: Vector3) -> bool: return o.distance_to(p) < .036 * L): continue
+		taken.append(p)
 		var out = Vector3(p.x, p.y - _lift_at(spec, t) * L, 0).normalized()
 		var mi = MeshInstance3D.new(); mi.mesh = s; mi.material_override = mat
 		mi.position = p + out * .001 * L

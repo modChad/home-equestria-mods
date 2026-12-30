@@ -8,12 +8,14 @@ extends RefCounted
 const OVERHEAD := preload("res://world/ai/overhead_dialogue.gd")
 const WITNESS_RANGE := 10.0
 const NEAR_RANGE := 6.0
+## Metres from Anon inside which he hears a pony call out her own catch.
+const HEAR_RANGE := 15.0
 const RECORD_GAP := 45.0
 var host: Node   # main.gd
 var _last_record := -1000000
 var _speech: Dictionary = {}   # pony -> speech node
 
-const JUNK_TEXT := {"hat": "an old sun hat", "can": "a rusty tin can", "horseshoe": "a lost horseshoe", "weed": "a clump of pond weed", "stick": "a stick"}
+const JUNK_TEXT := {"hat": "an old sun hat", "can": "a rusty tin can", "horseshoe": "a lost horseshoe", "weed": "a clump of pond weed", "stick": "a stick", "gem": "a sparkling gem", "bottle": "a message in a bottle"}
 const LINES := {
 	"rare": ["Whoa, is that a %s?!", "No way, a %s! I've never seen one!", "A %s! You lucky thing!"],
 	"best": ["Now THAT's a fish!", "Look at the size of it!", "Ooh, that's a big one!"],
@@ -24,6 +26,8 @@ const LINES := {
 	"horseshoe": ["Somepony's going to be glad to see that again!", "A horseshoe! Lucky!"],
 	"weed": ["Mmm, pond weed. Very... green.", "Ha! Not quite a fish."],
 	"stick": ["A stick! Riveting.", "Fetch!"],
+	"gem": ["Ooh, shiny! Charity would love that.", "A gem! From the lake?!"],
+	"bottle": ["A message! What does it say?", "Ooh, read it, read it!"],
 	"mine": ["Got one!", "Ha! A %s!", "Look, a %s!"],
 	"mine_junk": ["Oh. Just %s.", "Hmph, %s."],
 }
@@ -49,7 +53,7 @@ func player_caught(rod: Node3D, fish: Dictionary, note: String) -> void:
 
 func pony_caught(rod: Node3D, fish: Dictionary) -> void:
 	var pony := _actor_for(rod)
-	if pony == null: return
+	if pony == null or not _anon_near(pony.global_position, HEAR_RANGE): return
 	var name := _name_of(pony)
 	if fish.get("junk", false):
 		_say(pony, _line("mine_junk", JUNK_TEXT.get(str(fish.id), "junk")))
@@ -61,12 +65,15 @@ func pony_caught(rod: Node3D, fish: Dictionary) -> void:
 
 func _text_for(who: String, fish: Dictionary, best: bool, first: bool, his: String) -> String:
 	if fish.get("junk", false):
-		return "%s fished %s out of the water at the fishing pier." % [who, JUNK_TEXT.get(str(fish.id), "some junk")]
+		return "%s fished %s out of the water %s." % [who, JUNK_TEXT.get(str(fish.id), "some junk"), _where()]
 	var tail := ""
 	if fish.get("rare", false): tail = ", a rare one"
 	elif best: tail = ", %s biggest yet" % his
 	elif first: tail = ", %s first" % his
-	return "%s caught a %d cm %s at the fishing pier%s." % [who, roundi(float(fish.length) * 100.0), str(fish.name).to_lower(), tail]
+	return "%s caught a %d cm %s %s%s." % [who, roundi(float(fish.length) * 100.0), str(fish.name).to_lower(), _where(), tail]
+
+func _where() -> String:
+	return "at the fishing pier" if not host.own_in_hand() or host.at_pier(host.own.rod.global_position, 60.0) else "with his own rod"
 
 func _line(pool: String, word: String) -> String:
 	var options: Array = LINES.get(pool, LINES.fish)
@@ -75,7 +82,15 @@ func _line(pool: String, word: String) -> String:
 
 # ---------------------------------------------------------------- memory
 
+## Is Anon's camera within `within` metres of `at`? (devanon's fishing_patch 1.0.0: call-outs and
+## memories happened anywhere in town; the voice could use a paid speech service.)
+func _anon_near(at: Vector3, within: float) -> bool:
+	if not is_instance_valid(host) or not host.is_inside_tree(): return false
+	var cam: Camera3D = host.get_viewport().get_camera_3d()
+	return cam != null and cam.global_position.distance_to(at) <= within
+
 func _remember(rod: Node3D, text: String, always := false) -> void:
+	if not _anon_near(rod.global_position, WITNESS_RANGE): return
 	var game: Variant = Mods.get("game")
 	if not is_instance_valid(game): return
 	var now := Time.get_ticks_msec()
@@ -96,6 +111,7 @@ func _remember(rod: Node3D, text: String, always := false) -> void:
 
 func _companion(rod: Node3D) -> Node3D:
 	var companions: Variant = rod.get_parent().get_parent().get("companions")
+	if companions == null and host.at_pier(rod.global_position, 20.0): companions = host.pier_companions
 	if companions == null: return null
 	for lease: Variant in companions.get("leases"):
 		var actor: Variant = (lease as Dictionary).get("actor")

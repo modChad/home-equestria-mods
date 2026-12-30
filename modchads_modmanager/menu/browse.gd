@@ -1,11 +1,8 @@
 extends RefCounted
 ## Settings → Mods, Browse online: the listings at mods.pones.top (read-only GET of /api/mods, as
 ## its AGENTS.md describes), newest first, with newer versions of mods you have at the top.
-## content_filter.gd's hard block (sexual content involving fillies, foals, colts or any young
-## character) has no setting: it is applied before a listing is kept, again before it is drawn and
-## again before any download. Other adult listings follow the "Adult listings" switch (hidden by
-## default, saved in the mod's data folder). Listings the site's security check red-flagged are
-## dropped too. Fetched when
+## Only eligible listings reach the cache, update suggestions, links and install controls.
+## Open website always goes to the site root in the external browser. Fetched when
 ## the tab opens (at most every CACHE_SECONDS) or on Refresh, never polled. Install downloads a
 ## .pck over HTTPS into the mods folder after a second press, checks it is a Godot pack, and the
 ## game loads it at the next start. One-click installs and updates need a download from a trusted
@@ -19,7 +16,7 @@ const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
 const FILTER := preload("res://mods/modchads_modmanager/menu/content_filter.gd")
 const INDEX := "https://mods.pones.top"
-const AGENT := "modChads-modManager/1.1.2 (Home: Equestria)"
+const AGENT := "modChads-modManager/1.1.5 (Home: Equestria)"
 const CACHE_SECONDS := 600.0
 const PAGE_SIZE := 30
 const MOST_BYTES := 400 * 1024 * 1024
@@ -40,10 +37,6 @@ static var cache: Array = []
 static var cache_at := -1.0
 static var hidden_filter := 0
 static var hidden_flag := 0
-## Adult listings hidden in the last fill (the hard block's count is hidden_filter).
-static var hidden_nsfw := 0
-## The player's "Adult listings" choice. It never reaches the hard block.
-static var show_nsfw := false
 ## The player's "Downloads from u.pone.rs" choice (off by default). Never reaches red flags or the hard block.
 static var allow_pone := false
 ## When "Allow" was first pressed; a second press within ARM_SECONDS turns it on.
@@ -52,6 +45,9 @@ static var _settings_read := false
 const SETTINGS_ID := "modchads_modmanager"
 
 static var last_error := ""
+## No request before this time (_now() seconds): the site answered 429 or 503 and asked to wait.
+static var _wait_until := 0.0
+const WAIT_SECONDS := 60.0   # when it gives no usable Retry-After
 ## listing id -> "Downloading…", "Installed: restart to load", "Failed: …"
 static var installing: Dictionary = {}
 static var fetching := false
@@ -93,6 +89,9 @@ func _init(settings_page, tab_list: VBoxContainer) -> void:
 			loading = false
 			if _alive(): fill(), true))
 	refresh.add_theme_font_size_override("font_size", fs - 3)
+	var website: Button = page._button(bar, "Open website", _open_website)
+	website.add_theme_font_size_override("font_size", fs - 3)
+	website.tooltip_text = "Open mods.pones.top in your browser"
 	chips = HFlowContainer.new(); chips.add_theme_constant_override("h_separation", 6); chips.add_theme_constant_override("v_separation", 6)
 	list.add_child(chips)
 	body = VBoxContainer.new(); body.add_theme_constant_override("separation", 6)
@@ -109,14 +108,12 @@ static func _read_settings() -> void:
 	_settings_read = true
 	var cfg := ConfigFile.new()
 	if cfg.load(_settings_path()) == OK:
-		show_nsfw = cfg.get_value("browse", "show_nsfw", false) == true
 		allow_pone = cfg.get_value("browse", "allow_pone_rs", false) == true
 
 
 static func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(_settings_path())
-	cfg.set_value("browse", "show_nsfw", show_nsfw)
 	cfg.set_value("browse", "allow_pone_rs", allow_pone)
 	DirAccess.make_dir_recursive_absolute(_settings_path().get_base_dir())
 	cfg.save(_settings_path())
@@ -142,14 +139,17 @@ func fetch() -> void:
 ## One request at a time: callers that ask while it runs are called when it finishes.
 static func ensure_index(host: Node, done: Callable, force := false) -> void:
 	if not force and cache_at >= 0.0 and _now() - cache_at <= CACHE_SECONDS:
+		last_error = ""; done.call(); return
+	if not fetching and _now() < _wait_until:
+		last_error = "mods.pones.top asked to wait: try again in %d s." % ceili(_wait_until - _now())
 		done.call(); return
 	_waiters.append(done)
 	if fetching: return
 	fetching = true; last_error = ""
 	var http := HTTPRequest.new(); http.timeout = 20.0; http.body_size_limit = 16 * 1024 * 1024
 	host.add_child(http)
-	http.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, bytes: PackedByteArray) -> void:
-		http.queue_free(); _on_index(result, code, bytes))
+	http.request_completed.connect(func(result: int, code: int, headers: PackedStringArray, bytes: PackedByteArray) -> void:
+		http.queue_free(); _on_index(result, code, headers, bytes))
 	var err := http.request(INDEX + "/api/mods", ["Accept: application/json", "User-Agent: " + AGENT])
 	if err != OK:
 		http.queue_free(); _finish("Could not start the request (error %d)." % err)
@@ -163,9 +163,20 @@ static func _finish(why: String) -> void:
 
 
 
-static func _on_index(result: int, code: int, bytes: PackedByteArray) -> void:
+## The seconds a Retry-After header asks for (1 s to 1 h); WAIT_SECONDS without a usable one.
+static func _retry_after(headers: PackedStringArray) -> float:
+	for h: String in headers:
+		if h.to_lower().begins_with("retry-after:"):
+			var value := h.substr(12).strip_edges()
+			if value.is_valid_int(): return clampf(float(value), 1.0, 3600.0)
+	return WAIT_SECONDS
+
+
+static func _on_index(result: int, code: int, headers: PackedStringArray, bytes: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS: _finish("Could not reach mods.pones.top (%s)." % _result_text(result)); return
-	if code == 429: _finish("mods.pones.top asked to wait a little. Try Refresh again later."); return
+	if code == 429 or code == 503:
+		_wait_until = _now() + _retry_after(headers)
+		_finish("mods.pones.top is busy and asked to wait: try again in %d s." % ceili(_wait_until - _now())); return
 	if code != 200: _finish("mods.pones.top answered %d." % code); return
 	var data: Variant = JSON.parse_string(bytes.get_string_from_utf8())
 	if not data is Array: _finish("mods.pones.top sent something this menu does not understand."); return
@@ -298,16 +309,13 @@ func fill() -> void:
 		var retry: Button = page._button(body, "Try again", func() -> void: fetch())
 		retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_footer(); page._redraw(); return
-	page._note(body, "Listings from mods.pones.top, posted by players. Install downloads the mod's .pck into your mods folder after a second press; it loads the next time the game starts.")
+	page._note(body, "Community mods from mods.pones.top. Press Install twice, then restart the game to load your new mod.")
 	var installed := _installed()
 	var q := query.strip_edges().to_lower()
 	var newer: Array = []; var rest: Array = []
-	hidden_nsfw = 0
 	for item: Dictionary in cache:
-		# The hard block again, whatever is in the cache; then the player's adult-listings choice.
+		# Recheck even a restored or modified cache.
 		if FILTER.hard_blocked(item): continue
-		if FILTER.is_nsfw(item) and not show_nsfw:
-			hidden_nsfw += 1; continue
 		if not q.is_empty():
 			var text := " ".join(PackedStringArray([str(item.get("name", "")), str(item.get("short_description", "")), str(item.get("author", "")), str(item.get("search_aliases", ""))])).to_lower()
 			var ok := true
@@ -363,7 +371,6 @@ func _heading(text: String, detail: String) -> void:
 ## "" when a one-click install or update is allowed, else why not (shown under the button).
 static func install_check(item: Dictionary) -> String:
 	if FILTER.hard_blocked(item): return "Not available."
-	if FILTER.is_nsfw(item) and not show_nsfw: return "Adult listings are hidden."
 	var pck := _pck(item)
 	if pck.is_empty(): return "No .pck download: get it from its page."
 	var host := _host_of(str(pck.url))
@@ -379,6 +386,25 @@ static func install_check(item: Dictionary) -> String:
 	if state == "not_reviewed": return "The site hasn't checked this download yet: get it from its page."
 	if state in BAD_REVIEWS and not allow_pone: return "The site's security check found issues: read its page first."
 	return ""
+
+
+## Why the site's security check has no full result ("" when it has one): its own public reason if
+## it gives one, else its progress code in plain words.
+static func review_note(item: Dictionary) -> String:
+	var review: Variant = item.get("security_review", {})
+	if not review is Dictionary: return ""
+	if not str((review as Dictionary).get("state", "not_reviewed")) in ["incomplete", "stale", "not_reviewed"]: return ""
+	var reason: Variant = (review as Dictionary).get("reason")
+	if reason is String and not (reason as String).strip_edges().is_empty():
+		var text := (reason as String).strip_edges().replace("\n", " ")
+		return "The site says: " + (text if text.length() <= 160 else text.substr(0, 157) + "…")
+	var code: Variant = (review as Dictionary).get("progress")
+	if not code is String or (code as String).is_empty(): return ""
+	match code as String:
+		"download_failed": return "The site couldn't download this file to check it. The link may be out of date."
+		"queued": return "Waiting for the site to check it."
+		"partial_review": return "The site has checked only part of it."
+	return "The site's check stopped early (%s)." % (code as String).replace("_", " ").left(40)
 
 
 ## The host of an https:// address, or "" when it isn't a plain one: anything other than https, a
@@ -434,16 +460,17 @@ static func _pck(item: Dictionary) -> Dictionary:
 		var raw := str((d as Dictionary).get("url", ""))
 		if not _release_of(raw).is_empty(): continue
 		var url := _direct_url(raw)
-		if name.to_lower().ends_with(".pck") and url.begins_with("https://"): return {"filename": name, "url": url}
+		if name.to_lower().ends_with(".pck") and url.begins_with("https://"): return {"filename": name, "url": url, "listed": raw}
 	for d: Variant in downloads:
 		if not d is Dictionary: continue
 		var raw := str((d as Dictionary).get("url", ""))
 		var rel := _release_of(raw)
-		if not rel.is_empty(): return {"filename": str((d as Dictionary).get("filename", "")).get_file(), "url": raw, "release": rel}
+		if not rel.is_empty(): return {"filename": str((d as Dictionary).get("filename", "")).get_file(), "url": raw, "listed": raw, "release": rel}
 	return {}
 
 
 func _listing(item: Dictionary, status: Array) -> void:
+	if FILTER.hard_blocked(item): return
 	var fs: int = page.font_size
 	var id := listing_id(item)
 	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", page._row_idle); body.add_child(card)
@@ -475,6 +502,10 @@ func _listing(item: Dictionary, status: Array) -> void:
 		"newer": _badge(badges, "You have %s" % status[1], STYLE.MINT)
 	var made_for := str(item.get("game_version", ""))
 	if not made_for.is_empty() and made_for != LOADER.game_version(): _badge(badges, "Made for game %s" % made_for, STYLE.FAINT)
+	var unchecked := review_note(item)
+	if not unchecked.is_empty():
+		var about := STYLE.label(unchecked, "Faint", maxi(11, fs - 6)); about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		about.size_flags_horizontal = Control.SIZE_EXPAND_FILL; texts.add_child(about)
 	var side := VBoxContainer.new(); side.add_theme_constant_override("separation", 6); side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(side)
 	var progress := str(installing.get(id, ""))
@@ -492,7 +523,7 @@ func _listing(item: Dictionary, status: Array) -> void:
 	elif status[0] != "have":
 		var note := STYLE.label(why, "Faint", maxi(11, fs - 6)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.custom_minimum_size.x = fs * 8; side.add_child(note)
-	var open: Button = page._button(side, "Open page", func() -> void: _open_page(id))
+	var open: Button = page._button(side, "Open page", func() -> void: _open_page(item))
 	open.theme_type_variation = "Ghost"; open.add_theme_font_size_override("font_size", fs - 4)
 
 
@@ -540,33 +571,43 @@ static func download(host: Node, item: Dictionary, changed: Callable) -> void:
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		http.queue_free()
 		var why := ""
-		var sha := ""
+		var shas: Array = []
 		if result != HTTPRequest.RESULT_SUCCESS: why = "could not reach mods.pones.top (%s)" % _result_text(result)
 		elif code == 429: why = "mods.pones.top is busy: try again in a minute"
 		elif code != 200: why = "mods.pones.top answered %d for its review" % code
 		else:
-			sha = _reviewed_sha(JSON.parse_string(body.get_string_from_utf8()))
-			if sha.is_empty(): why = "the site has no review of this release's file yet: use Open page"
+			var reports := _reviewed_files(JSON.parse_string(body.get_string_from_utf8()))
+			var listed := str(pck.get("listed", pck.url))
+			for r: Dictionary in reports:
+				if str(r.url) == listed or str(r.resolved) == listed or str(r.resolved) == str(pck.url): shas = [r.sha]; break
+			if not shas.is_empty(): _log(item, "site review of %s: expect sha256 %s" % [listed, shas[0]])
+			else:
+				shas = reports.map(func(r: Dictionary) -> String: return str(r.sha))
+				if not shas.is_empty(): _log(item, "no review names %s; accept any reviewed file of this release: %s" % [listed, ", ".join(PackedStringArray(shas))])
+			if shas.is_empty():
+				var note := review_note(item).trim_suffix(".")
+				why = "the site has no review of this release's file: use Open page" + (" (%s)" % note if not note.is_empty() else "")
 		if not why.is_empty():
 			_fail(item, why, "security-review request: " + _result_detail(result, code), changed); return
-		_log(item, "site review: expect sha256 %s" % sha)
 		if pck.has("release"):
 			installing[id] = "Finding the download…"; changed.call()
-			_resolve_release(host, item, pck, sha, changed)
+			_resolve_release(host, item, pck, shas, changed)
 		else:
-			_fetch(host, item, str(pck.url), sha, "", 0, changed))
+			_fetch(host, item, str(pck.url), shas, "", 0, changed))
 	_log(item, "asking mods.pones.top for its review")
 	var err := http.request(INDEX + "/api/mods/%s/security-review" % id.uri_encode(), ["User-Agent: " + AGENT, "Accept: application/json"])
 	if err != OK:
 		http.queue_free(); _fail(item, "could not reach mods.pones.top", "request() error %d %s" % [err, error_string(err)], changed)
 
 
-## The sha256 (64 hex digits, lower case) of the file the site checked for the listing's current
-## release, or "" when there is no such report.
-static func _reviewed_sha(data: Variant) -> String:
-	if not data is Dictionary: return ""
+## Every file the site checked for the listing's current release: [{url, resolved, sha}] (sha =
+## 64 hex digits, lower case). A listing with several downloads (a .pck and a .zip) has one report
+## per download, so download() picks the report for the link it is fetching.
+static func _reviewed_files(data: Variant) -> Array:
+	var out: Array = []
+	if not data is Dictionary: return out
 	var reports: Variant = (data as Dictionary).get("reports", [])
-	if not reports is Array: return ""
+	if not reports is Array: return out
 	for r: Variant in reports:
 		if not r is Dictionary or (r as Dictionary).get("current_release") != true: continue
 		var sha := str((r as Dictionary).get("sha256", "")).strip_edges().to_lower()
@@ -574,13 +615,13 @@ static func _reviewed_sha(data: Variant) -> String:
 		var hex := true
 		for c in sha:
 			if not ((c >= "0" and c <= "9") or (c >= "a" and c <= "f")): hex = false; break
-		if hex: return sha
-	return ""
+		if hex: out.append({"url": str((r as Dictionary).get("url", "")), "resolved": str((r as Dictionary).get("resolved_url", "")), "sha": sha})
+	return out
 
 
 ## Asks GitHub which files the release has (one GET, only when Install is pressed) and downloads
 ## its .pck: the only one, else the one named like the listing's filename.
-static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, sha: String, changed: Callable) -> void:
+static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, shas: Array, changed: Callable) -> void:
 	var id := listing_id(item)
 	var rel: Array = pck.release
 	var api := "https://api.github.com/repos/%s/%s/releases/tags/%s" % [str(rel[0]).uri_encode(), str(rel[1]).uri_encode(), str(rel[2]).uri_encode()]
@@ -600,7 +641,7 @@ static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, sha:
 		if not why.is_empty():
 			_fail(item, why, "GitHub release lookup %s: %s" % [api, _result_detail(result, code)], changed); return
 		_log(item, "GitHub release asset: %s" % str(pick.url))
-		_fetch(host, item, str(pick.url), sha, "", 0, changed))
+		_fetch(host, item, str(pick.url), shas, "", 0, changed))
 	var err := http.request(api, ["User-Agent: " + AGENT, "Accept: application/vnd.github+json"])
 	if err != OK:
 		http.queue_free(); _fail(item, "could not reach GitHub", "request() error %d %s" % [err, error_string(err)], changed)
@@ -631,7 +672,7 @@ const MOST_HOPS := 5
 
 ## Downloads `url` into a temporary file of its own (`part`, made on the first hop), following up to
 ## MOST_HOPS redirects itself: every address, the first and each redirect, must pass host_ok.
-static func _fetch(host: Node, item: Dictionary, url: String, sha: String, part: String, hops: int, changed: Callable) -> void:
+static func _fetch(host: Node, item: Dictionary, url: String, shas: Array, part: String, hops: int, changed: Callable) -> void:
 	var id := listing_id(item)
 	if not host_ok(url):
 		if not part.is_empty(): DirAccess.remove_absolute(part)
@@ -653,8 +694,8 @@ static func _fetch(host: Node, item: Dictionary, url: String, sha: String, part:
 				DirAccess.remove_absolute(part)
 				_fail(item, "too many redirects" if hops >= MOST_HOPS else "a redirect without an address", "hop %d %s: %s; headers: %s" % [hops, url, _result_detail(result, code), " | ".join(headers)], changed); return
 			_log(item, "redirect %d -> %s" % [code, next])
-			_fetch(host, item, next, sha, part, hops + 1, changed); return
-		_downloaded(item, part, sha, result, code); changed.call())
+			_fetch(host, item, next, shas, part, hops + 1, changed); return
+		_downloaded(item, part, shas, result, code); changed.call())
 	var err := http.request(url, ["User-Agent: " + AGENT])
 	if err != OK:
 		http.queue_free(); DirAccess.remove_absolute(part)
@@ -672,7 +713,7 @@ static func _location(headers: PackedStringArray, from: String) -> String:
 	return ""
 
 
-static func _downloaded(item: Dictionary, part: String, sha: String, result: int, code: int) -> void:
+static func _downloaded(item: Dictionary, part: String, shas: Array, result: int, code: int) -> void:
 	var id := listing_id(item)
 	var why := ""
 	var detail := _result_detail(result, code)
@@ -684,9 +725,9 @@ static func _downloaded(item: Dictionary, part: String, sha: String, result: int
 		var size := f.get_length() if f != null else 0
 		if f != null: f.close()
 		var got := FileAccess.get_sha256(part).to_lower()
-		detail += ", %d bytes, sha256 %s (expected %s)" % [size, got, sha]
+		detail += ", %d bytes, sha256 %s (expected %s)" % [size, got, " or ".join(PackedStringArray(shas))]
 		if magic != "GDPC": why = "the file is not a Godot mod pack"
-		elif got != sha: why = "the file isn't the one mods.pones.top checked (it may have changed since): use Open page"
+		elif not got in shas: why = "the file isn't the one mods.pones.top checked (it may have changed since): use Open page"
 	if why.is_empty():
 		why = _place(part, item)
 		if not why.is_empty(): detail += ", saving as %s" % standard_name(item)
@@ -752,28 +793,33 @@ static func _same_mod_file(name: String, item: Dictionary) -> bool:
 	return false
 
 
-func _open_page(id: String) -> void:
-	var url := INDEX + "/mod/" + id.uri_encode()
+func _open_website() -> void:
+	_open_browser(INDEX)
+
+
+static func page_url(item: Dictionary) -> String:
+	if FILTER.hard_blocked(item): return ""
+	var id := listing_id(item)
+	if not id.is_valid_int() or int(id) < 1: return ""
+	return INDEX + "/mod/" + str(int(id))
+
+
+func _open_page(item: Dictionary) -> void:
+	var url := page_url(item)
+	if not url.is_empty(): _open_browser(url)
+
+
+func _open_browser(url: String) -> void:
 	Settings.message = ("Opened " if OS.shell_open(url) == OK else "Open this page in a browser: ") + url
 	page.refresh(); page._redraw()
 
 
 func _footer() -> void:
-	var fs: int = page.font_size
-	var adult := PanelContainer.new()
-	adult.add_theme_stylebox_override("panel", STYLE.rounded(STYLE.box(Color(STYLE.LILAC, 0.08), Color(STYLE.LILAC, 0.3), 1, 14, 14, 10)))
-	body.add_child(adult)
-	var line := HBoxContainer.new(); line.add_theme_constant_override("separation", 10); adult.add_child(line)
-	var text := ("Adult listings (18+): shown." if show_nsfw else "Adult listings (18+): hidden.") + (" Hidden: %d." % hidden_nsfw if hidden_nsfw > 0 and not show_nsfw else "")
-	var label := STYLE.label(text, "", fs - 4); label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; label.size_flags_vertical = Control.SIZE_SHRINK_CENTER; line.add_child(label)
-	var flip: Button = page._button(line, "Hide them" if show_nsfw else "Show them", func() -> void:
-		show_nsfw = not show_nsfw; _save_settings(); shown = PAGE_SIZE; fill())
-	flip.add_theme_font_size_override("font_size", fs - 4); flip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_pone_line()
 	if hidden_flag > 0:
 		_card("Hidden: %d %s that the site's security check red-flagged. Red-flagged listings are never offered here." % [hidden_flag, "listing" if hidden_flag == 1 else "listings"], STYLE.CORAL)
-	_card("Never shown, whatever the settings: sexual content involving fillies, foals, colts or any other young character. This block has no switch and can't be installed around from this menu." + (" Hidden: %d." % hidden_filter if hidden_filter > 0 else ""), STYLE.FAINT)
+	if hidden_filter > 0:
+		_card("Hidden by the content filter: %d %s (adult, or about fillies, foals or colts). The site doesn't rate its listings, so this goes by their text. Your installed mods are not affected." % [hidden_filter, "listing" if hidden_filter == 1 else "listings"], STYLE.FAINT)
 
 
 ## "Downloads from u.pone.rs" switch: Allow needs two presses (ARM_SECONDS), Stop one.

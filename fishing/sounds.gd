@@ -12,6 +12,8 @@ static func get_sound(id: String) -> AudioStreamWAV:
 			"zip": _cache[id] = _zip()
 			"click": _cache[id] = _click(3200.0)
 			"click_strain": _cache[id] = _click(1900.0)
+			"ice_scrape": _cache[id] = _ice(.16, 34.0, .5)
+			"ice_break": _cache[id] = _ice(.45, 11.0, 1.0)
 			"plop": _cache[id] = _plop()
 			"bell": _cache[id] = _bell(1760.0, .7, 2)
 			"flap": _cache[id] = _flap()
@@ -27,6 +29,19 @@ static func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 
 static func _rng(seed_value: int) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new(); r.seed = seed_value; return r
+
+## Ice: a crackle of short bright bursts with a glassy ring.
+static func _ice(seconds: float, fall: float, power: float) -> AudioStreamWAV:
+	var n := int(seconds * RATE); var out := PackedFloat32Array(); out.resize(n)
+	var r := _rng(71); var last := 0.0; var burst := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		if r.randf() < .004 or i == 0: burst = r.randf_range(.5, 1.0)
+		burst *= .994
+		var noise := r.randf_range(-1.0, 1.0)
+		out[i] = ((noise - last) * .5 * burst + .12 * sin(t * TAU * 2350.0) + .08 * sin(t * TAU * 3710.0)) * exp(-t * fall) * power * .8
+		last = noise
+	return _wav(out)
 
 ## Air past the line: noise through a sweeping low-pass, swelling then fading.
 static func _whoosh() -> AudioStreamWAV:

@@ -42,6 +42,18 @@ Each mod's reported bugs and their evidence go in `bugs/<mod>/`.
 - **First person:** the player's own body and horn have their own visual layers in first person
   (`unicorn_magic.gd _visual_layer`); keep anything drawn on them on the same layer.
 
+## Controller bindings (Vive Wands, 2026-12-16)
+
+- **The action map is fixed when the game starts**, before mods load, and can't be changed after
+  (Godot 4.5 `OpenXRInterface::initialize`). The only way in is an `override.cfg` next to the game
+  that points `xr/openxr/default_action_map` at another file.
+- **The engine writes every action to the hand trackers each frame**, bound or not. A mod can't
+  set an input the map already has (it is reset next frame); it can set names the map lacks, with
+  `XRPositionalTracker.set_input`, and `XRController3D` relays them like real ones.
+- **Don't swap the trackers:** the game and xr-tools compare `tracker == "left_hand"` in many
+  places.
+- The game's map has no A/B/X/Y on Vive wands. Details in `mods/notes/vive_wands.md`.
+
 ## Other mods build on ours
 
 - Check what extends a mod before renaming or removing anything in it. devanon's Kiss Intensity
