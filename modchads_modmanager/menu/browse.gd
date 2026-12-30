@@ -18,11 +18,14 @@ const LOADER := preload("res://world/modding/mod_loader.gd")
 const FILTER := preload("res://mods/modchads_modmanager/menu/content_filter.gd")
 const COMPAT := preload("res://mods/modchads_modmanager/menu/compat.gd")
 const INDEX := "https://mods.pones.top"
-const AGENT := "modChads-modManager/1.2.1 (Home: Equestria)"
+const AGENT := "modChads-modManager/1.2.2 (Home: Equestria)"
 const CACHE_SECONDS := 600.0
 const PAGE_SIZE := 30
 const MOST_BYTES := 400 * 1024 * 1024
 const ARM_SECONDS := 5.0
+## How long the second press of Install / Update has, to leave time to read what the first one shows.
+const CONFIRM_SECONDS := 10.0
+const CHECKING := "Checking the site's review…"
 ## Hosts a one-click install or update may download from (and their subdomains).
 const TRUSTED_HOSTS := ["github.com", "githubusercontent.com"]
 ## Allowed only while the player's "u.pone.rs" switch is on (allow_pone).
@@ -63,7 +66,7 @@ const WAIT_SECONDS := 60.0   # when it gives no usable Retry-After
 static var installing: Dictionary = {}
 static var fetching := false
 static var _waiters: Array[Callable] = []
-## listing id -> seconds of the first Install / Update press (shared by every view).
+## listing id -> {at, what, report} of the first Install / Update press (shared by every view; is_armed).
 static var armed: Dictionary = {}
 
 var page
@@ -213,6 +216,8 @@ static func _on_index(result: int, code: int, headers: PackedStringArray, bytes:
 		if review is Dictionary and str((review as Dictionary).get("state", "")) == "red_flag": hidden_flag += 1; continue
 		kept.append(item)
 	cache = kept; cache_at = _now(); _nsfw = {}
+	for id: String in installing.keys():
+		if str(installing[id]).begins_with("Failed"): installing.erase(id)   # a new list: try again
 	_finish("")
 
 
@@ -247,7 +252,16 @@ static func _result_detail(result: int, code: int) -> String:
 
 ## Addresses without their query or fragment: signed links carry tokens there, and logs get shared.
 static func _redact(text: String) -> String:
-	return RegEx.create_from_string("(https?://[^\\s?#]+)[?#][^\\s;\\]]*").sub(text, "$1?…", true)
+	return RegEx.create_from_string("(https?://[^\\s?#]+)[?#]\\S*").sub(text, "$1?…", true)
+
+
+## One address for the log: everything from its query or fragment on is cut, whatever is in it.
+static func _bare(url: String) -> String:
+	var end := url.length()
+	for mark: String in ["?", "#"]:
+		var at := url.find(mark)
+		if at >= 0: end = mini(end, at)
+	return url if end == url.length() else url.left(end) + "?…"
 
 
 ## Every install step and failure goes to the game's log (and the output console) as
@@ -287,13 +301,15 @@ static func _enter(out: Dictionary, name: String, version: String, author: Strin
 	out[_key(name)] = {"key": _key(name), "version": version, "author": author, "file": file, "source": source_of(file)}
 
 
-## Which listing each pack came from: file name -> {listing, size, version (the listing's)}, kept in settings.cfg [sources].
+## Which listing each pack came from: file name -> {listing, size, sha256,
+## mtime, version (the listing's)}, kept in settings.cfg [sources].
 ## Names and authors on the site are only labels, so a mod installed here takes updates from its own
 ## listing alone.
 static func _remember_source(path: String, item: Dictionary) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(_settings_path())
-	cfg.set_value("sources", path.get_file(), {"listing": listing_id(item), "size": _size_of(path), "version": str(item.get("version", ""))})
+	cfg.set_value("sources", path.get_file(), {"listing": listing_id(item), "size": _size_of(path), "sha256": FileAccess.get_sha256(path).to_lower(),
+		"mtime": FileAccess.get_modified_time(path), "version": str(item.get("version", ""))})
 	DirAccess.make_dir_recursive_absolute(_settings_path().get_base_dir())
 	cfg.save(_settings_path())
 	_sources = {}; _sources_read = false
@@ -304,7 +320,7 @@ static var _sources_read := false
 
 
 ## The id of the listing an installed pack came from, or "" when modManager didn't install it (or
-## the file was swapped for another since: its size differs).
+## the file was swapped for another since: _still_that_file).
 static func source_of(file: String) -> String:
 	if not _sources_read:
 		_sources_read = true
@@ -314,8 +330,23 @@ static func source_of(file: String) -> String:
 	var entry: Variant = _sources.get(file)
 	if not entry is Dictionary: return ""
 	for row: Dictionary in LOADER.packs:
-		if str(row.file) == file and _size_of(str(row.path)) == int((entry as Dictionary).get("size", -1)): return str((entry as Dictionary).get("listing", ""))
+		if str(row.file) == file and _still_that_file(str(row.path), entry): return str((entry as Dictionary).get("listing", ""))
 	return ""
+
+
+## Whether a file is still the one remembered: same size and, when it was written to since, same sha256
+## (read once per change). Entries from before 1.2.2 have only the size.
+static func _still_that_file(path: String, entry: Dictionary) -> bool:
+	if _size_of(path) != int(entry.get("size", -1)): return false
+	var sha := str(entry.get("sha256", ""))
+	var time := FileAccess.get_modified_time(path)
+	if sha.is_empty() or time == int(entry.get("mtime", -1)): return true
+	var key := "%s|%d" % [path, time]
+	if not _hashed.has(key): _hashed[key] = FileAccess.get_sha256(path).to_lower()
+	return _hashed[key] == sha
+
+
+static var _hashed: Dictionary = {}
 
 
 static func _size_of(path: String) -> int:
@@ -624,11 +655,11 @@ func _listing(item: Dictionary, status: Array) -> void:
 		var note := STYLE.label(progress, "Muted", fs - 4); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.custom_minimum_size.x = fs * 7; side.add_child(note)
 	elif status[0] != "have" and why.is_empty():
-		var is_armed := _now() - float(armed.get(id, -100.0)) < ARM_SECONDS
-		var caption := ("Press again" if is_armed else ("Update" if status[0] == "newer" else "Install"))
+		var ready := is_armed(item)
+		var caption := ("Press again" if ready else ("Update" if status[0] == "newer" else "Install"))
 		var install: Button = page._button(side, caption, func() -> void: press_install(page, item, func() -> void:
 			if _alive(): fill()))
-		if status[0] == "newer" or is_armed: install.theme_type_variation = "Primary"
+		if status[0] == "newer" or ready: install.theme_type_variation = "Primary"
 		install.add_theme_font_size_override("font_size", fs - 3)
 	elif status[0] != "have":
 		var note := STYLE.label(why, "Faint", maxi(11, fs - 6)); note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -637,26 +668,57 @@ func _listing(item: Dictionary, status: Array) -> void:
 	open.theme_type_variation = "Ghost"; open.add_theme_font_size_override("font_size", fs - 4)
 
 
-## First press arms it (5 s), the second downloads. `changed` is called whenever its state moves.
+## The first press asks the site for its review of the exact file, shows the result and arms the button
+## (CONFIRM_SECONDS); the second downloads that file. The confirmation holds only for the version and
+## download that were shown. `changed` is called whenever its state moves.
 static func press_install(host: Node, item: Dictionary, changed: Callable) -> void:
 	if not install_check(item).is_empty(): return
 	var id := listing_id(item)
 	var pck := _pck(item)
-	if _now() - float(armed.get(id, -100.0)) >= ARM_SECONDS:
-		armed[id] = _now()
-		var review: Variant = item.get("security_review", {})
-		var state := str((review as Dictionary).get("state", "not_reviewed")) if review is Dictionary else "not_reviewed"
-		Settings.message = "Press again to install %s %s by %s from %s. %s%s" % [str(item.get("name", "")), str(item.get("version", "")), str(item.get("author", "Anonymous")), _host_of(str(pck.url)),
-			str((REVIEW.get(state, ["Security check: %s" % state]) as Array)[0]), "." if state == "no_findings" else ", so it isn't confirmed safe."]
-		Settings.message += compat_note(item)
-		changed.call()
-		var tree := host.get_tree()
-		if tree != null:
-			await tree.create_timer(ARM_SECONDS + 0.1).timeout
-			changed.call()
+	if is_armed(item):
+		var report: Dictionary = armed[id].report
+		armed.erase(id)
+		_start(host, item, pck, report, changed)
 		return
 	armed.erase(id)
-	download(host, item, changed)
+	_ask_review(host, item, pck, changed, func(report: Dictionary) -> void:
+		installing.erase(id)
+		armed[id] = {"at": _now(), "what": _shown(item), "report": report}
+		Settings.message = _confirm_text(item, pck, report)
+		changed.call()
+		var tree := host.get_tree() if is_instance_valid(host) and host.is_inside_tree() else null
+		if tree != null:
+			await tree.create_timer(CONFIRM_SECONDS + 0.1).timeout
+			changed.call())
+
+
+## Whether a second press on this listing would install it now.
+static func is_armed(item: Dictionary) -> bool:
+	var entry: Variant = armed.get(listing_id(item))
+	return entry is Dictionary and _now() - float(entry.at) < CONFIRM_SECONDS and str(entry.what) == _shown(item)
+
+
+## What a confirmation is for: this version and revision of the listing and its download.
+static func _shown(item: Dictionary) -> String:
+	var pck := _pck(item)
+	return JSON.stringify([str(item.get("version", "")), str(item.get("revision", "")), str(pck.get("listed", "")), str(pck.get("url", ""))])
+
+
+static func _confirm_text(item: Dictionary, pck: Dictionary, report: Dictionary) -> String:
+	var state := str(report.state)
+	var text := "Press again to install %s %s by %s from %s. This file's %s%s" % [str(item.get("name", "")), str(item.get("version", "")), str(item.get("author", "Anonymous")), _host_of(str(pck.url)),
+		str((REVIEW.get(state, ["Security check: %s" % state]) as Array)[0]).to_lower(), "." if state == "no_findings" and report.fresh else ", so it isn't confirmed safe."]
+	if not report.fresh: text += " The check is not recent."
+	return text + _unlinked_note(item) + compat_note(item)
+
+
+## A warning when a listing would update a mod that wasn't installed from it: the match is only by names.
+static func _unlinked_note(item: Dictionary) -> String:
+	var installed := _installed()
+	if _status(item, installed)[0] != "newer": return ""
+	for entry: Dictionary in installed.values():
+		if _is_mine(item, entry) and not str(entry.source).is_empty(): return ""
+	return " You didn't install your copy from this listing: check its page to be sure it is by the same author."
 
 
 ## What the first press adds when the mod is known not to work here ("" when nothing is known).
@@ -676,49 +738,56 @@ static func _mods_dir() -> String:
 	return folder
 
 
-## Install / Update, after the second press:
-## 1. the site's review reports for this listing (GET /api/mods/<id>/security-review): the sha256 of
-##    this exact file in the release the list shows (_pick_report); none, or a bad verdict, means no
-##    install. That request follows no redirect, so only the site itself can name the hash;
+## Install / Update:
+## 1. first press: the site's review reports for this listing (GET /api/mods/<id>/security-review): the
+##    sha256 of this exact file in the release the list shows (_pick_report); none, or a bad verdict,
+##    means no install. That request follows no redirect, so only the site itself can name the hash.
+##    Second press, with that same report (_start):
 ## 2. a GitHub release page is resolved to its .pck through GitHub's API (_resolve_release);
 ## 3. the download, following redirects itself and checking every hop with host_ok (_fetch);
 ## 4. a Godot pack whose sha256 is the reviewed one, else nothing is installed (_downloaded);
 ## 5. saved as <name>-v<version>.pck (standard_name) without ever losing a pack (_place).
-static func download(host: Node, item: Dictionary, changed: Callable) -> void:
-	if not install_check(item).is_empty() or FILTER.hard_blocked(item): return
-	var pck := _pck(item)
+static func _ask_review(host: Node, item: Dictionary, pck: Dictionary, changed: Callable, done: Callable) -> void:
 	var id := listing_id(item)
-	installing[id] = "Checking the site's review…"; changed.call()
+	installing[id] = CHECKING; changed.call()
 	var http := HTTPRequest.new(); http.timeout = 30.0; http.body_size_limit = 4 * 1024 * 1024; http.max_redirects = 0
 	host.add_child(http)
+	# The page can close while it asks: the button must not stay on "Checking".
+	http.tree_exited.connect(func() -> void:
+		if str(installing.get(id, "")) == CHECKING: installing.erase(id))
 	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		http.queue_free()
 		var why := ""
-		var shas: Array = []
+		var report := {}
 		if code >= 300 and code < 400: why = "mods.pones.top sent the review request elsewhere, which isn't allowed"
 		elif result != HTTPRequest.RESULT_SUCCESS: why = "could not reach mods.pones.top (%s)" % _result_text(result)
 		elif code == 429: why = "mods.pones.top is busy: try again in a minute"
 		elif code != 200: why = "mods.pones.top answered %d for its review" % code
 		else:
-			var report := _pick_report(_reviewed_files(JSON.parse_string(body.get_string_from_utf8())), item, pck)
+			report = _pick_report(_reviewed_files(JSON.parse_string(body.get_string_from_utf8())), item, pck)
 			why = str(report.why)
-			if why.is_empty():
-				shas = [report.sha]
-				_log(item, "site review of %s (%s): expect sha256 %s" % [str(pck.get("listed", pck.url)), report.state, report.sha])
 		if not why.is_empty():
 			_fail(item, why, "security-review request: " + _result_detail(result, code), changed); return
-		var have := _have_file(str(shas[0]), _mods_dir().path_join(standard_name(item)))
-		if not have.is_empty():
-			_already(item, have); changed.call(); return
-		if pck.has("release"):
-			installing[id] = "Finding the download…"; changed.call()
-			_resolve_release(host, item, pck, shas, changed)
-		else:
-			_fetch(host, item, str(pck.url), shas, "", 0, changed))
+		_log(item, "site review of %s (%s): expect sha256 %s" % [_bare(str(pck.get("listed", pck.url))), report.state, report.sha])
+		done.call(report))
 	_log(item, "asking mods.pones.top for its review")
 	var err := http.request(INDEX + "/api/mods/%s/security-review" % id.uri_encode(), ["User-Agent: " + AGENT, "Accept: application/json"])
 	if err != OK:
 		http.queue_free(); _fail(item, "could not reach mods.pones.top", "request() error %d %s" % [err, error_string(err)], changed)
+
+
+## After the second press: gets the file `report` (from the first press) is about.
+static func _start(host: Node, item: Dictionary, pck: Dictionary, report: Dictionary, changed: Callable) -> void:
+	if FILTER.hard_blocked(item) or (report.state in BAD_REVIEWS and not allow_findings): return
+	var shas: Array = [report.sha]
+	var have := _have_file(str(report.sha), _mods_dir().path_join(standard_name(item)))
+	if not have.is_empty():
+		_already(item, have); changed.call(); return
+	if pck.has("release"):
+		installing[listing_id(item)] = "Finding the download…"; changed.call()
+		_resolve_release(host, item, pck, shas, changed)
+	else:
+		_fetch(host, item, str(pck.url), shas, "", 0, changed)
 
 
 ## The report to install by: {sha, state, why}. It must name the exact download (`pck`) in the very
@@ -728,7 +797,7 @@ static func _pick_report(reports: Array, item: Dictionary, pck: Dictionary) -> D
 	var mine := reports.filter(func(r: Dictionary) -> bool: return str(r.url) == listed)
 	if mine.is_empty():
 		var note := review_note(item).trim_suffix(".")
-		return {"sha": "", "state": "", "why": "the site has no review of this exact file: use Open page" + (" (%s)" % note if not note.is_empty() else "")}
+		return {"sha": "", "state": "", "fresh": false, "why": "the site has no review of this exact file: use Open page" + (" (%s)" % note if not note.is_empty() else "")}
 	var fresh := mine.filter(func(r: Dictionary) -> bool: return r.fresh)
 	var report: Dictionary = fresh[0] if not fresh.is_empty() else mine[0]
 	var same := true
@@ -740,7 +809,7 @@ static func _pick_report(reports: Array, item: Dictionary, pck: Dictionary) -> D
 	elif report.state in BAD_REVIEWS and not allow_findings: why = "the site's security check found issues in this file: read its page first"
 	elif report.state == "not_reviewed": why = "the site hasn't checked this file yet: use Open page"
 	elif not report.state in OPEN_REVIEWS and not report.state in BAD_REVIEWS: why = "this menu doesn't know the site's security result for this file (%s)" % str(report.state).left(40)
-	return {"sha": report.sha, "state": report.state, "why": why}
+	return {"sha": report.sha, "state": report.state, "fresh": report.fresh, "why": why}
 
 
 static func _is_number(value: Variant) -> bool:
@@ -774,17 +843,22 @@ static func _reviewed_files(data: Variant) -> Array:
 
 ## Asks GitHub which files the release has (one GET, only when Install is pressed) and downloads
 ## its .pck: the only one, else the one named like the listing's filename.
-static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, shas: Array, changed: Callable) -> void:
-	var id := listing_id(item)
+## GitHub sends a renamed repository's address elsewhere on api.github.com: `next` is that address.
+static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, shas: Array, changed: Callable, next := "", hops := 0) -> void:
 	var rel: Array = pck.release
-	var api := "https://api.github.com/repos/%s/%s/releases/tags/%s" % [str(rel[0]).uri_encode(), str(rel[1]).uri_encode(), str(rel[2]).uri_encode()]
-	var http := HTTPRequest.new(); http.timeout = 30.0; http.body_size_limit = 4 * 1024 * 1024; http.max_redirects = 3
+	var api := next if not next.is_empty() else "https://api.github.com/repos/%s/%s/releases/tags/%s" % [str(rel[0]).uri_encode(), str(rel[1]).uri_encode(), str(rel[2]).uri_encode()]
+	var http := HTTPRequest.new(); http.timeout = 30.0; http.body_size_limit = 4 * 1024 * 1024; http.max_redirects = 0
 	host.add_child(http)
-	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
+	http.request_completed.connect(func(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 		http.queue_free()
 		var why := ""
 		var pick := {}
-		if result != HTTPRequest.RESULT_SUCCESS: why = _result_text(result)
+		if code in [301, 302, 307, 308]:
+			var to := _location(headers, api)
+			if hops < 3 and _host_of(to) == "api.github.com":
+				_resolve_release(host, item, pck, shas, changed, to, hops + 1); return
+			why = "GitHub sent the release lookup elsewhere, which isn't allowed"
+		elif result != HTTPRequest.RESULT_SUCCESS: why = _result_text(result)
 		elif code == 403 or code == 429: why = "GitHub is limiting requests: try again later or use Open page"
 		elif code != 200: why = "GitHub answered %d for that release" % code
 		else:
@@ -792,8 +866,8 @@ static func _resolve_release(host: Node, item: Dictionary, pck: Dictionary, shas
 			pick = _pick_asset(data, str(pck.filename))
 			if pick.is_empty(): why = "no single .pck in that release: use Open page"
 		if not why.is_empty():
-			_fail(item, why, "GitHub release lookup %s: %s" % [api, _result_detail(result, code)], changed); return
-		_log(item, "GitHub release asset: %s" % str(pick.url))
+			_fail(item, why, "GitHub release lookup %s: %s" % [_bare(api), _result_detail(result, code)], changed); return
+		_log(item, "GitHub release asset: %s" % _bare(str(pick.url)))
 		_fetch(host, item, str(pick.url), shas, "", 0, changed))
 	var err := http.request(api, ["User-Agent: " + AGENT, "Accept: application/vnd.github+json"])
 	if err != OK:
@@ -829,7 +903,7 @@ static func _fetch(host: Node, item: Dictionary, url: String, shas: Array, part:
 	var id := listing_id(item)
 	if not host_ok(url):
 		if not part.is_empty(): DirAccess.remove_absolute(part)
-		_fail(item, "the download went to %s, which isn't allowed" % (_host_of(url) if not _host_of(url).is_empty() else "an address that isn't plain HTTPS"), "hop %d: %s" % [hops, url], changed); return
+		_fail(item, "the download went to %s, which isn't allowed" % (_host_of(url) if not _host_of(url).is_empty() else "an address that isn't plain HTTPS"), "hop %d: %s" % [hops, _bare(url)], changed); return
 	if part.is_empty():
 		part = _mods_dir().path_join(".modmanager-%s-%d-%d.part" % [id.validate_filename(), Time.get_ticks_usec(), randi() % 100000])
 	var http := HTTPRequest.new(); http.download_file = part; http.timeout = 180.0
@@ -838,21 +912,21 @@ static func _fetch(host: Node, item: Dictionary, url: String, shas: Array, part:
 	http.body_size_limit = MOST_BYTES; http.max_redirects = 0
 	host.add_child(http)
 	installing[id] = "Downloading…"; changed.call()
-	_log(item, "downloading (hop %d): %s" % [hops, url])
+	_log(item, "downloading (hop %d): %s" % [hops, _bare(url)])
 	http.request_completed.connect(func(result: int, code: int, headers: PackedStringArray, _b: PackedByteArray) -> void:
 		http.queue_free()
 		if code in [301, 302, 303, 307, 308] and result in [HTTPRequest.RESULT_SUCCESS, HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED]:
 			var next := _location(headers, url)
 			if hops >= MOST_HOPS or next.is_empty():
 				DirAccess.remove_absolute(part)
-				_fail(item, "too many redirects" if hops >= MOST_HOPS else "a redirect without an address", "hop %d %s: %s; headers sent: %s" % [hops, url, _result_detail(result, code), ", ".join(PackedStringArray(Array(headers).map(func(h: String) -> String: return h.get_slice(":", 0))))], changed); return
-			_log(item, "redirect %d -> %s" % [code, next])
+				_fail(item, "too many redirects" if hops >= MOST_HOPS else "a redirect without an address", "hop %d %s: %s; headers sent: %s" % [hops, _bare(url), _result_detail(result, code), ", ".join(PackedStringArray(Array(headers).map(func(h: String) -> String: return h.get_slice(":", 0))))], changed); return
+			_log(item, "redirect %d -> %s" % [code, _bare(next)])
 			_fetch(host, item, next, shas, part, hops + 1, changed); return
 		_downloaded(item, part, shas, result, code); changed.call())
 	var err := http.request(url, ["User-Agent: " + AGENT])
 	if err != OK:
 		http.queue_free(); DirAccess.remove_absolute(part)
-		_fail(item, "could not start the download", "request() error %d %s for %s" % [err, error_string(err), url], changed)
+		_fail(item, "could not start the download", "request() error %d %s for %s" % [err, error_string(err), _bare(url)], changed)
 
 
 ## The Location header of a redirect as a full address ("" if none). A path-only one keeps the
@@ -877,12 +951,15 @@ static func _have_file(sha: String, only := "", size := -1) -> String:
 	return ""
 
 
-## Nothing to install: the player has this exact file. From now on it belongs to this listing.
+## Nothing to install: the player has this exact file. It now belongs to this listing, unless it was
+## installed from another one: the same bytes don't say who may publish its next version.
 static func _already(item: Dictionary, path: String) -> void:
-	_remember_source(path, item)
+	var known := str(placed.get(path.simplify_path(), source_of(path.get_file())))
+	var other := not known.is_empty() and known != listing_id(item)
+	if not other: _remember_source(path, item)
 	installing[listing_id(item)] = "You already have this"
 	_log(item, "already in the mods folder as %s, nothing changed" % path.get_file())
-	Settings.message = "You already have %s: %s is the same file." % [str(item.get("name", "")), path.get_file()]
+	Settings.message = "You already have %s: %s is the same file.%s" % [str(item.get("name", "")), path.get_file(), " Its updates still come from the listing you installed it from." if other else " Its updates now come from this listing."]
 
 
 static func _downloaded(item: Dictionary, part: String, shas: Array, result: int, code: int) -> void:
@@ -953,7 +1030,9 @@ static func _place(part: String, item: Dictionary) -> String:
 		if DirAccess.rename_absolute(part, final) != OK: return "could not save it in the mods folder"
 		placed[final.simplify_path()] = listing_id(item); _remember_source(final, item)
 		return ""
-	if not _same_mod_file(final, item): return "a different mod already uses the file name %s" % name
+	if not _same_mod_file(final, item):
+		if _source_at(final).is_empty(): return "there is already a %s that wasn't installed from here, so it is left alone: move it out of the mods folder first" % name
+		return "a different mod already uses the file name %s" % name
 	var aside := part.get_base_dir().path_join(".modmanager-replaced-%d.bak" % Time.get_ticks_usec())
 	if DirAccess.rename_absolute(final, aside) != OK: return "could not move the old %s aside" % name
 	if DirAccess.rename_absolute(part, final) != OK:
@@ -965,19 +1044,19 @@ static func _place(part: String, item: Dictionary) -> String:
 	return ""
 
 
-## Whether the file at `final` is this listing's mod: installed from it (this session or earlier), or,
-## when its source isn't known, the loader's row for that exact path has the listing's author (the file
-## name already is the listing's own, and a pack can call itself something else).
+## Whether the file at `final` was installed from this listing (this session or earlier). A file of
+## unknown origin never counts: names and authors on the site are only labels.
 static func _same_mod_file(final: String, item: Dictionary) -> bool:
+	return _source_at(final) == listing_id(item) and not listing_id(item).is_empty()
+
+
+## The listing the file at this exact path was installed from, "" when that isn't known.
+static func _source_at(final: String) -> String:
 	var at := final.simplify_path()
-	if placed.has(at): return str(placed[at]) == listing_id(item)
+	if placed.has(at): return str(placed[at])
 	for pack: Dictionary in LOADER.packs:
-		if bool(pack.get("bundled", false)) or str(pack.get("path", "")).simplify_path() != at: continue
-		var source := source_of(str(pack.file))
-		if not source.is_empty(): return source == listing_id(item)
-		for row: Dictionary in LOADER.pack_rows():
-			if row.file == pack.file: return same_author(str(item.get("author", "")), str(row.get("author", "")))
-	return false
+		if not bool(pack.get("bundled", false)) and str(pack.get("path", "")).simplify_path() == at: return source_of(str(pack.file))
+	return ""
 
 
 func _open_website() -> void:

@@ -62,6 +62,9 @@ static func move(file: String) -> String:
 	var src := path_of(file)
 	if src.is_empty(): return "it is not in the mods folder any more"
 	var folder := src.get_base_dir().path_join(OLD_FOLDER)
+	# A link could lead anywhere: only a real folder in the mods folder is used.
+	var mods := DirAccess.open(src.get_base_dir())
+	if mods == null or mods.is_link(OLD_FOLDER): return "the old folder is a link to another place"
 	if DirAccess.make_dir_recursive_absolute(folder) != OK: return "could not make the old folder"
 	var dst := folder.path_join(file)
 	var n := 2

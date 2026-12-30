@@ -213,8 +213,7 @@ static func build(page, list: VBoxContainer) -> void:
 			if not progress.is_empty():
 				stack.add_child(STYLE.label("%s: %s" % [from, progress], "Muted", fs - 4))
 			elif why.is_empty():
-				var is_armed := Time.get_ticks_msec() / 1000.0 - float(BROWSE.armed.get(lid, -100.0)) < BROWSE.ARM_SECONDS
-				var update: Button = page._button(actions, "Press again" if is_armed else "Update to %s" % str(listing.get("version", "")), func() -> void:
+				var update: Button = page._button(actions, "Press again" if BROWSE.is_armed(listing) else "Update to %s" % str(listing.get("version", "")), func() -> void:
 					BROWSE.press_install(page, listing, func() -> void:
 						if is_instance_valid(page) and page.mm_view == "problems": page.mm_rebuild.call()))
 				update.theme_type_variation = "Primary"; update.add_theme_font_size_override("font_size", fs - 4)

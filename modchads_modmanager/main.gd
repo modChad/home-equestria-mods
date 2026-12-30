@@ -33,7 +33,10 @@ func _read_note(path: String) -> void:
 	if not FileAccess.file_exists(path): return
 	var file := ConfigFile.new()
 	var ok := file.load(path) == OK
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))  # one shot, whatever happens
+	# One shot, whatever happens: a note that can't be removed would load the save at every start.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if FileAccess.file_exists(path):
+		push_warning("[%s] the resume note can't be removed, so it is ignored: %s" % [ID, path.get_file()]); return
 	if not ok: return
 	var age := Time.get_unix_time_from_system() - float(file.get_value("resume", "time", 0.0))
 	if age < 0.0 or age > NOTE_MAX_AGE:

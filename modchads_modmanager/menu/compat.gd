@@ -24,6 +24,7 @@ const OUTDATED := [
 	{"listing": "179", "id": "this_really_pisses_me_off", "version": "2.3", "script": "res://world/mechanics/gifts/gifts.gd", "function": "received", "most": 4},
 	{"listing": "51", "id": "glimmer_mod", "version": "1.1.0", "script": "res://world/ui/profile/pony_profile_view.gd", "has": "STYLE"},
 ]
+const MOST_TEXT := 1 << 20   # bytes; the loader's own limit for a script in a pack
 const NOT_BOTH := "They change the same parts of the game in ways that can't be combined."
 
 ## pack file -> [{target, names, functions}] and "a|b" -> clash or {}: packs don't change while the game runs.
@@ -152,7 +153,7 @@ static func _read_pack(row: Dictionary) -> Array:
 		var doc: Variant = LOADER.parse(_text(row, index, folder + "mod.json"))
 		if not doc is Dictionary or not (doc as Dictionary).get("extends") is Array: continue
 		for path: Variant in (doc as Dictionary).extends:
-			if not path is String: continue
+			if not path is String or not _own(row, path): continue
 			var text := _text(row, index, path)
 			var found := _extends_line.search(text)
 			if found == null: continue
@@ -162,8 +163,19 @@ static func _read_pack(row: Dictionary) -> Array:
 	return out
 
 
+## Whether a path a mod.json names is a script of that pack's own mods (never another file of the
+## computer or the game).
+static func _own(row: Dictionary, path: String) -> bool:
+	if path.simplify_path() != path or path.get_extension() != "gd": return false
+	for id: String in (row.declared as Dictionary):
+		if path.begins_with("res://mods/%s/" % id): return true
+	return false
+
+
 static func _text(row: Dictionary, index: Dictionary, path: String) -> String:
-	if bool(row.mounted): return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	if bool(row.mounted):
+		var file := FileAccess.open(path, FileAccess.READ) if FileAccess.file_exists(path) else null
+		return file.get_as_text() if file != null and file.get_length() <= MOST_TEXT else ""
 	return LOADER.pack_text(str(row.path), index[path]) if index.has(path) else ""
 
 

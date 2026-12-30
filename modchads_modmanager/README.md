@@ -1,6 +1,6 @@
 # modChads modManager
 
-- **Version:** 1.2.1
+- **Version:** 1.2.2
 - **Author:** modChad
 - **Made for:** Home: Equestria 0.3.2-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -50,10 +50,10 @@ If mods.pones.top can't be reached, the tab says so and offers **Try again**; it
 
 - The listings at [mods.pones.top](https://mods.pones.top/), newest first, with **newer versions of mods you have** at the top. Search, and filter by Updates for my mods, Not installed, Security check passed or Highest rated.
 - Each listing shows its version, author, the site's security check result and whether you have it.
-- **Install** (press twice) downloads the mod's `.pck` into your mods folder; it loads the next time the game starts. The message after the first press shows the site's security check result. One-click installs need a `.pck` on **GitHub** that the site has looked at and found nothing wrong with so far. The site rarely finishes a check, so "incomplete" doesn't block an install, but it doesn't mean the mod is safe either. Anything else (another host, a `.zip`, findings, not checked yet) shows why and links the listing's page instead.
-- **Only the checked file is installed:** before downloading, modManager asks mods.pones.top for the fingerprint (SHA-256) of the exact file its security check looked at. The download is installed only if it matches; if the author changed the file since, or the site has no check of it yet, nothing is installed and you get the listing's page instead. Every redirect on the way has to stay on GitHub (or u.pone.rs, if allowed).
-- **Mods you already have** are recognised by name and author, by the listing you installed them from, or by the file name modManager gave them, as some mods call themselves something else than their listing. If a download turns out to be the very file you have, nothing changes and it says so.
-- **Clear file names:** installed mods are saved as `<name>-v<version>.pck` (for example `kissing-v1.2.13.pck`), so you can tell what each file is. An update sits next to the older copy, which **Clean up old files** can then tidy away. A file belonging to a different mod is never overwritten, and an old copy is only replaced once the new one is safely in place.
+- **Install** (press twice) downloads the mod's `.pck` into your mods folder; it loads the next time the game starts. The first press asks the site for its check of that exact file and shows the result; you then have ten seconds to press again. One-click installs need a `.pck` on **GitHub** that the site has looked at and found nothing wrong with so far. The site rarely finishes a check, so "incomplete" doesn't block an install, but it doesn't mean the mod is safe either. Anything else (another host, a `.zip`, findings, not checked yet) shows why and links the listing's page instead.
+- **Only the checked file is installed:** at the first press, modManager asks mods.pones.top for the fingerprint (SHA-256) of the exact file its security check looked at. The download is installed only if it matches; if the author changed the file since, or the site has no check of it yet, nothing is installed and you get the listing's page instead. Every redirect on the way has to stay on GitHub (or u.pone.rs, if allowed).
+- **Mods you already have** are recognised by name and author, by the listing you installed them from, or by the file name modManager gave them, as some mods call themselves something else than their listing. If a download turns out to be the very file you have, nothing changes and it says so. A mod you added by hand can be offered an update by its name and author; modManager then reminds you to check that it really is the same author.
+- **Clear file names:** installed mods are saved as `<name>-v<version>.pck` (for example `kissing-v1.2.13.pck`), so you can tell what each file is. An update sits next to the older copy, which **Clean up old files** can then tidy away. A file belonging to a different mod, or one modManager doesn't know the origin of, is never overwritten, and an old copy is only replaced once the new one is safely in place.
 - **Two more switches** at the bottom, both off by default (press **Allow** twice; **Stop** turns one off): **Downloads from u.pone.rs**, and **Mods with security findings**. Either way, only the exact file the site checked is installed, and red-flagged and filtered listings never are.
 - **NSFW mods** are hidden until you switch them on at the bottom of the tab (off by default, press **Allow** twice). The site doesn't rate its listings, so modManager goes by each listing's own text and can miss some.
 - **Always hidden, whatever the switch says:** mods about fillies, foals or colts (apart from a few harmless ones cleared by hand), any adult listing that mentions a child character, and blocked listings. The bottom of the tab says how many. Your installed mods are never filtered.
@@ -64,7 +64,7 @@ If mods.pones.top can't be reached, the tab says so and offers **Try again**; it
 
 ## Install
 
-Put `modchads-modmanager-v1.2.1.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
+Put `modchads-modmanager-v1.2.2.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
 
 ## Things to know
 
@@ -73,6 +73,7 @@ Put `modchads-modmanager-v1.2.1.pck` in the game's `mods` folder, switch it on i
 
 ## Changes
 
+- **1.2.2** (2026-12-30): fixes from the mods.pones.top security review of 1.2.1. The first press of Install shows the check of the exact file, and the second only counts for what was shown; a mod keeps the listing it was installed from; a reminder when an update is matched by name only; files of unknown origin are never overwritten; the GitHub release lookup stays on GitHub; logs cut everything private from links; Clean up doesn't follow a linked `old` folder; the clash check only reads a mod's own scripts; a leftover "load this save" note is ignored if it can't be removed. A failed install can be tried again after Refresh.
 - **1.2.1** (2026-12-30): mods whose own name differs from their listing's are recognised as installed (and get updates); installing the exact file you already have says so instead of failing; no repeated update offers when a pack carries an older version number than its listing; a site security check that failed to run counts as unfinished instead of stopping the install.
 - **1.2.0** (2026-12-30): shows which mods don't work together and which are broken on your game version, in the mod lists, Problems and Browse online. From the mods.pones.top security review of 1.1.5: a security result modManager doesn't know stops the install; if a replaced file can't be put back, the message says what it is called now; the reload log leaves out launch arguments and folders.
 - **1.1.6** (2026-12-30): fixes from the mods.pones.top security review of 1.1.4. An install needs the site's review of that exact file and release; the review can only come from the site itself; mods with findings have their own switch, apart from u.pone.rs; the result is shown before you confirm; a mod installed from here only takes updates from its own listing; a file is only replaced by the same mod; logs leave out the private parts of links; Reload stops if the game couldn't save. New **NSFW mods** switch (off by default); mods about fillies stay blocked whatever it says.

@@ -1,5 +1,5 @@
 extends RefCounted
-## modChads modManager 1.2.1 with separate user and built-in views. Each bulk action
+## modChads modManager 1.2.2 with separate user and built-in views. Each bulk action
 ## is limited to visible rows in the current source and defaults group.
 
 const STYLE := preload("res://world/ui/menu_style.gd")
