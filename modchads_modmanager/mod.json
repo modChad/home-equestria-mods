@@ -1,7 +1,7 @@
 {
 	"id": "modchads_modmanager",
 	"name": "modChads modManager",
-	"version": "1.1.4",
+	"version": "1.1.5",
 	"author": "modChad",
 	"description": "Search and manage installed mods, review problems, check for updates and reload the game. Browse a filtered community catalogue or open mods.pones.top in your browser.",
 	"game_version": "0.3.1-maredev",

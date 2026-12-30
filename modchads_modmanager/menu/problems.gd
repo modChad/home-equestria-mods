@@ -23,7 +23,7 @@ static func collect() -> Array:
 	var every := LOADER.pack_rows()
 	var rows := every.filter(func(r: Dictionary) -> bool: return str(r.patch_of).is_empty())
 	for row: Dictionary in every:
-		if follows_quietly(row): continue
+		if follows_quietly(row) or replaced_builtin(row): continue
 		var name := str(row.title)
 		var file := str(row.file)
 		if CLEANUP.moved.has(file): continue   # moved to old/ this session
@@ -70,6 +70,12 @@ static func follows_quietly(row: Dictionary) -> bool:
 	if str(row.patch_of).is_empty() or not str(row.get("superseded_by", "")).is_empty(): return false
 	var reason := str(row.get("reason", ""))
 	return reason.is_empty() or reason.begins_with("Off while ")
+
+
+## The game's built-in copy of a mod the player has a newer copy of: the newer one loads, and the
+## built-in one can't be removed, so there is nothing to fix.
+static func replaced_builtin(row: Dictionary) -> bool:
+	return bool(row.get("bundled", false)) and not str(row.get("superseded_by", "")).is_empty()
 
 
 ## Two mods that are on and replace the same game file: only the last one loaded takes effect.

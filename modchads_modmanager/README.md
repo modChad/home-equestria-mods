@@ -1,6 +1,6 @@
 # modChads modManager
 
-- **Version:** 1.1.4
+- **Version:** 1.1.5
 - **Author:** modChad
 - **Made for:** Home: Equestria 0.3.1-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -30,7 +30,7 @@ This tab appears only when something is wrong (the mod lists show a "See what's 
 
 - a mod held back because it was made for an older game and replaces game files,
 - a mod that could not be loaded, whose code does not run, or that needs another mod,
-- an older copy of a mod you have twice,
+- an older copy of a mod you have twice in your mods folder (the game's built-in copy of a mod you have a newer version of is fine: it is just marked "Replaced by your …" under Bundled Mods),
 - a scenario mod held back because another one is on,
 - a mod that replaces core game scripts (saving and loading),
 - a patch made for another version of the mod it patches,
@@ -54,7 +54,7 @@ If mods.pones.top can't be reached, the tab says so and offers **Try again**; it
 
 ## Install
 
-Put `modchads-modmanager-v1.1.4.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
+Put `modchads-modmanager-v1.1.5.pck` in the game's `mods` folder, switch it on in **Settings → Mods** and restart the game.
 
 ## Things to know
 
@@ -63,6 +63,7 @@ Put `modchads-modmanager-v1.1.4.pck` in the game's `mods` folder, switch it on i
 
 ## Changes
 
+- **1.1.5** (2026-12-30): a mod built into the game no longer counts as a problem when you have a newer copy of it; it is marked "Replaced by your …" instead.
 - **1.1.4** (2026-12-30): patches for other mods are shown; load order view, and conflicts say which mod wins; Browse says how many listings the filter hides and why a security check didn't finish; the Problems tab no longer asks mods.pones.top over and over when it can't be reached, and waits as long as the site asks.
 - **1.1.3** (2026-12-30): based on the version built into the game (separate Bundled Mods and User Mods lists, Open website button, stricter listing filter in place of the Adult listings switch). Milky Way is listed again. Listings with several downloads (a `.pck` and a `.zip`) install again: the `.pck` is compared with its own security review, not the first one on the page.
 - **1.1.2** (2026-12-10): fixes from the mods.pones.top security review of 1.1.1. Installs and updates only go ahead when the download's SHA-256 matches the file the site's review checked (unreviewed listings get Open page); every redirect is checked against the allowed hosts; updates are only offered from a listing with the same name and the same author (never Anon/Anonymous, never via search aliases); downloads get their own temporary file, are saved as `<name>-v<version>.pck`, never overwrite a different mod's file and never lose the old copy if saving fails; Clean up old files moves exactly the file the game recorded; Reload only relaunches an AppImage when the game really runs from that AppImage.

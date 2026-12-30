@@ -1,5 +1,5 @@
 extends RefCounted
-## modChads modManager 1.1.4 with separate user and built-in views. Each bulk action
+## modChads modManager 1.1.5 with separate user and built-in views. Each bulk action
 ## is limited to visible rows in the current source and defaults group.
 
 const STYLE := preload("res://world/ui/menu_style.gd")
@@ -108,6 +108,8 @@ static func _facts(page, row: Dictionary, tabs: Dictionary, place := 0, total :=
 		if patches.is_empty(): patches = str(row.patch_of).get_file().get_basename()
 		problem = not PROBLEMS.follows_quietly(row)
 		on = on and not problem
+	if PROBLEMS.replaced_builtin(row):
+		problem = false; on = false
 	var key := _key(name)
 	return {"patches": patches, "place": place, "total": total, "row": row, "file": file, "name": name, "version": version, "author": author,
 		"description": "\n".join(lines), "on": on, "switchable": switchable,
@@ -361,6 +363,8 @@ static func _badges(f: Dictionary) -> Array:
 	var row: Dictionary = f.row
 	if f.restart: out.append(["Restart needed", STYLE.BUTTER])
 	if f.problem: out.append(["Problem", STYLE.CORAL])
+	# superseded_by is "<title> <version>": just the version when the titles match.
+	if PROBLEMS.replaced_builtin(row): out.append(["Replaced by your %s" % str(row.superseded_by).trim_prefix(str(f.name) + " "), STYLE.MINT])
 	if not str(f.patches).is_empty(): out.append(["Patch for %s" % f.patches, STYLE.SKY])
 	if f.old: out.append(["Made for game %s" % str(row.game_version), STYLE.PEACH])
 	if not (row.get("scenario", {}) as Dictionary).is_empty(): out.append(["Scenario", STYLE.PERIWINKLE])
