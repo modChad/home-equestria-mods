@@ -1,6 +1,6 @@
 # Lively Manes and Tails
 
-- **Version:** 2.1.0
+- **Version:** 2.1.1
 - **By:** modChad
 - **Made for:** Home: Equestria 0.5.1.4-maredev
 - **Works on:** desktop (VR attempted, not tested)
@@ -28,7 +28,7 @@ Every pony's tail bends, wags, lashes, tucks and flicks like the show's, instead
 
 ## Install
 
-Put `lively-manes-and-tails-v2.1.0.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
+Put `lively-manes-and-tails-v2.1.1.pck` in the game's `mods` folder and switch it on in **Settings → Mods**. It switches on and off straight away. Remove any older `lively-manes-and-tails-*.pck` or `lively-tails-*.pck` first.
 
 ## Debug command
 
@@ -56,6 +56,7 @@ In the debug console (`) or Settings → Debug's command line:
 
 ## Changes
 
+- **2.1.1:** the console's `help` shows other mods' help again, with this mod's lines below it. `mane tune` only takes numbers in a sensible range. A pony from another mod with a broken tail rig keeps the game's own tail instead of causing errors.
 - **2.1.0:** manes flow. Long and shoulder-length manes stream back smoothly at a run and no longer crease or stick at the shoulder when she turns her head. Tails run with her: smooth ones stream level, curly ones bounce with each stride, and all of them swing as she starts, stops and turns. The tail tip no longer jumps on a sudden stop, and tails go into her legs less. Applejack's hair tie moves with her mane again on newer versions of the game.
 - **2.0.1:** manes resume correctly after a pony is parked or hidden and shown again. Hidden and parked ponies are skipped when choosing moving manes. Mane and tail chain builds are faster, and multiple new ponies build one per frame instead of together. Tracking and cleanup are steadier for new, removed and returning ponies. A tail with more than six bones (a mod's pony) no longer breaks the tail animation, and the `tail`/`mane` console commands no longer change how the console's own handlers run. Thanks to rumpcrusader for the mane fixes.
 - **2.0.0:** every pony's mane and tail, not just the Mane Six's. Subtler mane springs. Each mane tuned to its design (spikes, curls, long hair, mohawk, dreadlocks), bows that flap softly, and hats, tiaras, headbands and buns that stay put. Hair under a hat (worn or her own) holds still. **Moving hair** setting: only the nearest ponies' hair moves. Fixed Applejack's mane tie after the game renamed her, and a mane left behind when the game had unhooked it from its skeleton.

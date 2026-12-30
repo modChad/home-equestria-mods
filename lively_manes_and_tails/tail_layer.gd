@@ -194,15 +194,22 @@ func bind(owner_pony: Node3D, springs: Object) -> bool:
 	if not list is Array or (list as Array).size() < 6: return false
 	# Six joints, as the motions and hair spring tables are written for: a longer tail (a mod's rig)
 	# keeps its extra bones on the game's own physics (2026-12-21, security review finding 1).
+	# Every one a real bone of this skeleton, else her tail stays the game's (2026-12-30, security
+	# review of 2.1.0, finding 2: a broken rig from another mod).
+	for k in 6:
+		var b: Variant = (list as Array)[k]
+		if not b is int or int(b) < 0 or int(b) >= sk.get_bone_count(): return false
 	bones = PackedInt32Array((list as Array).slice(0, 6))
 	mount = sk.get_bone_parent(bones[0])
 	limits.resize(bones.size())
 	var lim: Variant = springs.get("angle_limits")
 	for k in bones.size():
-		limits[k] = rad_to_deg(float((lim as Array)[mini(k, (lim as Array).size() - 1)])) if lim is Array and not (lim as Array).is_empty() else 70.0
+		var most: Variant = (lim as Array)[mini(k, (lim as Array).size() - 1)] if lim is Array and not (lim as Array).is_empty() else null
+		limits[k] = rad_to_deg(float(most)) if _usable(most) else 70.0
 	var r: Variant = springs.get("segment_radii")
-	radii = PackedFloat32Array(r) if r is PackedFloat32Array else PackedFloat32Array([.045, .065, .085, .075, .05, .016])
-	terminal = float(springs.get("terminal_length")) if springs.get("terminal_length") != null else 0.17
+	radii = PackedFloat32Array([.045, .065, .085, .075, .05, .016])
+	if r is PackedFloat32Array and not (r as PackedFloat32Array).is_empty() and Array(r).all(_usable): radii = PackedFloat32Array(r)
+	terminal = float(springs.get("terminal_length")) if _usable(springs.get("terminal_length")) else 0.17
 	# How far behind her dock each joint's end hangs as modelled.
 	_rest_back.resize(bones.size())
 	var rest0 := sk.get_bone_global_rest(bones[0]).origin
@@ -226,6 +233,11 @@ func bind(owner_pony: Node3D, springs: Object) -> bool:
 		for name in ["pony_hips", "pony_spine3"] + LEGS[0] + LEGS[1]:
 			_body_bones.append((body as Skeleton3D).find_bone(name))
 	return true
+
+
+## A size or angle that can be worked with: a number, finite, not negative.
+static func _usable(v: Variant) -> bool:
+	return (v is float or v is int) and is_finite(float(v)) and float(v) >= 0.0
 
 
 ## Starts `name` (or keeps it going, if it's a held motion already playing). Anything else

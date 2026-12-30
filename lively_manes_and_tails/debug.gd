@@ -24,6 +24,11 @@ extends Node
 const CONSOLE := "res://world/debug/command_console.gd"
 const MOTIONS := preload("res://mods/lively_manes_and_tails/motions.gd")
 const HELP := "tail list | tail <motion> [pony] | tail all [pony] | tail stop [pony] — play a Lively Manes and Tails motion on the pony you're looking at (or a named one)\ntail perf [seconds] — measure what Lively Manes and Tails costs | tail off / tail on — stop all tails / let them move (not saved) | tail seat lay|curl|off — her tail when sitting or lying\nmane info|reset [pony] | mane on|off | mane show on|off | mane tune mane|tail <stiffness> <drag> <gravity> — hair chains (manes and tail tips)"
+## `mane tune`: what each value is called and how far it may go.
+const TUNE := {
+	"mane": [["Stiffness", Vector2(0.05, 10.0)], ["Damping", Vector2(0.05, 10.0)], ["Air", Vector2(0.0, 5.0)]],
+	"tail": [["Stiffness", Vector2(0.0, 10.0)], ["Drag", Vector2(0.0, 1.0)], ["Gravity", Vector2(-5.0, 5.0)]],
+}
 const AFTER := 10
 const LOOK_RANGE := 25.0
 const LOOK_ANGLE := 12.0
@@ -101,15 +106,13 @@ func _detach(console: Variant) -> void:
 func _submit(line: String, console: Node) -> void:
 	var row: Dictionary = _hooked.get(console, {})
 	if not ours(line):
-		var spent: Array[Dictionary] = []
-		for c: Dictionary in row.get("before", []):
-			var callable: Callable = c.callable
-			if not callable.is_valid(): continue
-			if int(c.flags) & CONNECT_DEFERRED: callable.call_deferred(line)
-			else: callable.call(line)
-			if int(c.flags) & CONNECT_ONE_SHOT: spent.append(c)
-		# A one-shot handler is used up, as Godot would have disconnected it.
-		for c: Dictionary in spent: (row.before as Array).erase(c)
+		_pass_on(line, row)
+		return
+	# `help` is everyone's: the console's own handlers answer it as always (the game's, and other
+	# mods'), then this mod's lines go under theirs (2026-12-30, security review of 2.1.0, finding 1).
+	if _word(line) == "help" and _pass_on(line, row):
+		for i in 2: await get_tree().process_frame   # deferred handlers first
+		if is_instance_valid(console): console.call("_write", HELP)
 		return
 	if not is_instance_valid(console): return
 	var field: LineEdit = console.get("field")
@@ -120,8 +123,28 @@ func _submit(line: String, console: Node) -> void:
 	if console.get("visible") == true: field.grab_focus()
 
 
+## Gives the line to the handlers that were on the console before; false when none are left.
+func _pass_on(line: String, row: Dictionary) -> bool:
+	var spent: Array[Dictionary] = []
+	var any := false
+	for c: Dictionary in row.get("before", []):
+		var callable: Callable = c.callable
+		if not callable.is_valid(): continue
+		any = true
+		if int(c.flags) & CONNECT_DEFERRED: callable.call_deferred(line)
+		else: callable.call(line)
+		if int(c.flags) & CONNECT_ONE_SHOT: spent.append(c)
+	# A one-shot handler is used up, as Godot would have disconnected it.
+	for c: Dictionary in spent: (row.before as Array).erase(c)
+	return any
+
+
+static func _word(line: String) -> String:
+	return line.strip_edges().get_slice(" ", 0).to_lower()
+
+
 func ours(line: String) -> bool:
-	var word := line.strip_edges().get_slice(" ", 0).to_lower()
+	var word := _word(line)
 	return word == "tail" or word == "mane" or word == "help"
 
 
@@ -196,6 +219,13 @@ func _mane(console: Node, parts: PackedStringArray) -> String:
 			return "Hair chains %s." % what
 		"tune":
 			if parts.size() < 6 or not parts[2].to_lower() in ["mane", "tail"]: return "mane tune mane <stiffness> <damping> <air> (scales, 1 1 1 = as built) | mane tune tail <stiffness> <drag> <gravity> (Fluttershy's tip: 1.2 0.4 0)"
+			# Numbers only, and within what the springs take (2026-12-30, security review of 2.1.0, finding 3).
+			var ranges: Array = TUNE[parts[2].to_lower()]
+			for i in 3:
+				var given := parts[3 + i]
+				var span: Vector2 = ranges[i][1]
+				if not given.is_valid_float() or given.to_float() < span.x or given.to_float() > span.y:
+					return "%s must be a number from %s to %s (got \"%s\"). Nothing changed." % [ranges[i][0], snappedf(span.x, 0.01), snappedf(span.y, 0.01), given]
 			var n: int = chains.call("tune", parts[2].to_lower(), parts[3].to_float(), parts[4].to_float(), parts[5].to_float())
 			return "%d %s spring(s) set to stiffness %s, drag %s, gravity %s (until a restart)." % [n, parts[2].to_lower(), parts[3], parts[4], parts[5]]
 		"show", "hide":
