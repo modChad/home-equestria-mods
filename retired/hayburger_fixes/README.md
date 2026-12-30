@@ -1,5 +1,7 @@
 # Hayburger Fixes
 
+> **Retired (2026-12-30):** the game has since reworked its Hayburger, and this mod no longer fits it: it does not load on newer versions. Switch it off and delete `hayburger-fixes-v1.0.0.pck`.
+
 - **Version:** 1.0.0
 - **Author:** modChad
 - **Made for:** Home: Equestria 0.3.2-maredev

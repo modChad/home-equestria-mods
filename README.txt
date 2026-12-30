@@ -20,7 +20,6 @@ Mods:
   grab_perf 1.0.0           stops the VR frame drop while your hands are clenched
   grooming 1.0.5            brushes and wing preening, princesses included
   hair_lite 1.1.0           every pony's mane and tail with far fewer triangles, for Quest 3 framerates
-  hayburger_fixes 1.0.0     customers get in and out of the Hayburger, a single-file queue, an order bell and other fixes
   horn_glow 1.1.1           a unicorn's magic glows around the horn itself, with a soft hum
   horn_touch 1.0.0          stroke a unicorn's horn: a zap and a daze unless she's a close friend
   idle_life 1.5.1           twenty-one idles, princess scroll, quill, tea, shoe, sun and moon, and mood reactions
