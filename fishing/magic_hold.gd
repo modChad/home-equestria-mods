@@ -9,7 +9,7 @@ var host: Node                      # main.gd (for its rods)
 var _glows: Dictionary = {}         # rod -> {actor, magic, meshes}
 ## Debugging (0.5.1): logs "[fishing] magic:" lines and turns on the game's own companion trace
 ## ("[fishing-route]" lines: why a pony gave up). Set false to quieten.
-const DEBUG := true
+const DEBUG := false
 var _traced: Node
 var _logged_float: Dictionary = {}
 
@@ -17,7 +17,7 @@ func _ready() -> void:
 	process_physics_priority = -4
 
 func _physics_process(_delta: float) -> void:
-	var companions: Node = _companions()
+	var companions: Node = host.pier_companions if is_instance_valid(host) else null
 	if DEBUG and is_instance_valid(companions) and companions != _traced:
 		_traced = companions; companions.set("trace", true)
 		print("[fishing] magic: companion trace on (look for [fishing-route] lines)")
@@ -30,6 +30,7 @@ func _physics_process(_delta: float) -> void:
 				print("[fishing] magic: %s phase=%s magic=%s rod=%s holder=%s owner=%s" % [lease.get("id", "?"), lease.get("phase", "?"),
 					is_instance_valid(a) and (a as Node).get("magic") is Node, (r as Node).name if is_instance_valid(r) else "-",
 					(r as Node).get("holder") if is_instance_valid(r) else "-", lease.get("owner", "?")])
+	if _glows.is_empty() and (not is_instance_valid(companions) or companions.leases.is_empty()): return
 	var held: Dictionary = {}
 	if is_instance_valid(companions):
 		for lease: Dictionary in companions.get("leases"):
@@ -42,14 +43,6 @@ func _physics_process(_delta: float) -> void:
 			_float(lease, rod, actor, magic)
 	for rod: Node3D in _glows.keys():
 		if not held.has(rod): _unglow(rod)
-
-func _companions() -> Node:
-	if not is_instance_valid(host): return null
-	for rod: Node in host.get("_rods"):
-		if is_instance_valid(rod) and rod.get_parent() != null and rod.get_parent().get_parent() != null:
-			var c: Variant = rod.get_parent().get_parent().get("companions")
-			if c is Node and is_instance_valid(c): return c
-	return null
 
 func _float(lease: Dictionary, rod: Node3D, actor: Node3D, magic: Node) -> void:
 	var k := _size(actor)

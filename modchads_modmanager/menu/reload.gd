@@ -9,7 +9,6 @@ extends RefCounted
 
 const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
-const SAVES := preload("res://world/game_saves.gd")
 const CATALOGUE := preload("res://world/saves/save_catalogue.gd")
 const ARM_SECONDS := 5.0
 const MAX_SAVES := 20
@@ -32,7 +31,7 @@ static func build(page, bar: HBoxContainer) -> void:
 	var spacer := Control.new(); spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.add_child(spacer)
 	var stack := VBoxContainer.new(); stack.add_theme_constant_override("separation", 4); bar.add_child(stack)
 	var targets: Array = [["menu", "", "", "To the main menu"], ["save", "", "", "Into my last save"]]
-	var entries := SAVES.catalogue()
+	var entries := CATALOGUE.catalogue()
 	for i in mini(entries.size(), MAX_SAVES):
 		targets.append(["save", str(entries[i].get("path", "")), str(entries[i].get("world_id", "")), "Into: " + CATALOGUE.title_text(entries[i])])
 	choice = clampi(choice, 0, targets.size() - 1)

@@ -27,7 +27,9 @@ func _physics_process(delta: float) -> void:
 		var fish := id.begins_with("food:fish-") or id.ends_with("river-fish")
 		if not fish and not id.begins_with("food:junk-"): continue
 		var surface := _water_above(space, item.global_position)
-		if not surface.is_finite(): continue
+		if not surface.is_finite():
+			if not is_instance_valid(host.get("ice")) or not host.ice.over_hole(item.global_position): continue
+			surface = item.global_position
 		if not inv.inventory.consume(str(token)): continue
 		(loose as Dictionary).erase(token)
 		SOUNDS.play_at(host, "plop", surface, -4.0, 1.15 if fish else .8)

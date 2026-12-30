@@ -1,9 +1,12 @@
 {
 	"id": "fishing",
 	"name": "Fishing",
-	"version": "0.7.1",
+	"version": "0.8.3",
 	"author": "modChad",
-	"description": "The river pier's fishing, made readable: a bigger float, splashes and ripples, a clear bite you can feel, fish that depend on the water (and two rare ones), junk, a live-well bucket, the Angler's Log, and ponies who notice your catches.",
-	"game_version": "0.3.1-maredev",
-	"entry": "res://mods/fishing/main.gd"
+	"description": "Fishing made readable, anywhere there is water: your own rod, bait, fourteen fish and four legends, ice fishing, a fishing derby, fish tanks and a garden pond, the Angler's Log, and ponies who fish, notice your catches and ask you along.",
+	"game_version": "0.5.1.4-maredev",
+	"entry": "res://mods/fishing/main.gd",
+	"extends": [
+		"res://mods/fishing/ext/furnishing_rules.gd"
+	]
 }

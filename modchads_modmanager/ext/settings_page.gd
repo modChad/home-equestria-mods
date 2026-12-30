@@ -1,5 +1,5 @@
 extends "res://world/ui/settings_page.gd"
-## modChads modManager 1.1.2: replaces only the Settings → Mods tab (_build_mods). The game's own
+## modChads modManager 1.1.4: replaces only the Settings → Mods tab (_build_mods). The game's own
 ## helpers are reused (_button, _note, _mod_notes, _one_scenario_switch, _mod_updates,
 ## _open_mods_folder) and every colour comes from world/ui/menu_style.gd, so it looks like the
 ## rest of the page. The tab bar carries its own Reload control (menu/reload.gd, with main.gd for
@@ -9,8 +9,9 @@ extends "res://world/ui/settings_page.gd"
 
 const MM_INSTALLED := preload("res://mods/modchads_modmanager/menu/installed.gd")
 
-## "installed" or "browse".
-var mm_view := "installed"
+## Active source and factory defaults never depend on a saved On/Off switch.
+var mm_view := "bundled"
+var mm_defaults := true
 var mm_query := ""
 var mm_filter := "all"
 var mm_sort := 0

@@ -15,7 +15,7 @@ Mods:
   briefcase_rescue 1.0.0    repairs briefcases and saves refused because of items from a removed mod
   cloudominium_fixes 1.0.0  loading a save inside Rainbow Dash's Cloudominium puts you where you saved; smoother house, no sliding ponies
   dance_mod_patch 1.0.0     a typed "y" no longer starts or stops a dance (patch for the bundled Dance Mod 2.1.1)
-  fishing 0.7.1             readable pier fishing, rare fish and junk, the Angler's Log, a live-well pail
+  fishing 0.8.3             fishing on any water, own rod, bait, legends, ice, derby, tanks and pond
   flowing_manes 1.0.1       Celestia's and Luna's manes and tails flow, with mood colours
   grab_perf 1.0.0           stops the VR frame drop while your hands are clenched
   grooming 1.0.5            brushes and wing preening, princesses included

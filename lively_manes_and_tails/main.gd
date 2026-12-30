@@ -63,6 +63,42 @@ const TROT_FALLBACK := 1.6
 ## Gallop share (0..1, see _galloping) from which the tail streams (and the trot bob stops); the
 ## lift grows from 60% there to full at a flat-out gallop.
 const GALLOP_FROM := 0.3
+## How her tail runs (tail_layer.gd FLOWS; user, 2026-12-30, from the show: Fluttershy's streams,
+## Pinkie's bounces; then "the rest of the tails"). Sorted by eye from every tail's shape. A pony not
+## listed here has a smooth tail, which streams.
+const TAIL_FLOW := {
+	# Curls, waves and big soft tails.
+	"rarity": "bouncy", "pinkie_pie": "bouncy", "caramel_apple": "bouncy", "golden_harvest": "bouncy",
+	"shoeshine": "bouncy", "daisy": "bouncy", "diamond_mint": "bouncy", "florina_tart": "bouncy",
+	"lemon_hearts": "bouncy", "lemony_gem": "bouncy", "lyrica_lilac": "bouncy", "orange_swirl": "bouncy",
+	"perfect_pie": "bouncy", "pinny_lane": "bouncy", "royal_ribbon": "bouncy", "sea_swirl": "bouncy",
+	"twinkleshine": "bouncy", "twist": "bouncy", "compass_star": "bouncy", "pokey_pierce": "bouncy",
+	"diamond_tiara": "bouncy", "janine_manewitz": "bouncy", "ms_harshwhinny": "bouncy", "prim_hemline": "bouncy",
+	"mayor_mare": "bouncy", "lilac_links": "bouncy", "sweetie_drops": "bouncy", "squeaky_belle": "bouncy",
+	"suri_polomare": "bouncy", "mrs_shy": "bouncy", "saffron_masala": "bouncy", "party_favor": "bouncy",
+	"coco_pommel": "bouncy", "stellar_flare": "bouncy", "berry_punch": "bouncy", "cherry_berry": "bouncy",
+	"cherry_spices": "bouncy",
+	# Tied, plaited, dreadlocks.
+	"applejack": "heavy", "somnambula": "heavy", "sugar_belle": "heavy", "tree_hugger": "heavy",
+	# Broad and one piece, or arched.
+	"angel_wings": "broad", "blossomforth": "broad", "meadow_flower": "broad", "peachy_sweet": "broad",
+	"sunshower": "broad", "twilight_velvet": "broad", "cloud_kicker": "broad", "fiddly_twang": "broad",
+	"helia": "broad", "octavia_melody": "broad", "red_gala": "broad", "sassaflash": "broad", "sunny_rays": "broad",
+	"vinyl_scratch": "broad", "luster_dawn": "broad", "sunset_shimmer": "broad", "moon_dancer": "broad",
+	"raven_inkwell": "broad", "photo_finish": "broad", "tempest_shadow": "broad",
+	# Short.
+	"big_mcintosh": "short", "windy_whistles": "short", "dr_caballeron": "short", "king_sombra": "short",
+	"double_diamond": "short", "igneous_rock": "short", "jackpot": "short", "flash_sentry": "short",
+	"thunderlane": "short", "comet_tail": "short", "drwhooves": "short", "night_light": "short",
+	"prince_blueblood": "short", "braeburn": "short", "limestone_pie": "short", "marble_pie": "short",
+	"wild_fire": "short", "silver_spoon": "short",
+}
+
+
+static func tail_flow(id: String) -> String:
+	return str(TAIL_FLOW.get(id, "ribbon"))
+
+
 ## VR: no motions beyond this far from the headset (as Flowing Manes).
 const VR_RANGE := 12.0
 
@@ -257,6 +293,7 @@ func _layer(pony: Node3D, row: Dictionary) -> Node:
 		layer.name = "LivelyManesAndTailsLayer"
 		layer.set_meta("skeleton", sk)
 		layer.set("profile", _profile)
+		layer.set("flow", tail_flow(pony_id(pony)))
 		row.layer = layer
 		row.bound = false
 	if layer.get_parent() != sk:
@@ -519,6 +556,7 @@ func _decide(pony: Node3D, row: Dictionary, layer: Variant) -> void:
 	var asleep: bool = on and pony.get("sleeping") == true and seat > 0
 	if layer != null:
 		layer.set("strength", float(config.strength))
+		layer.set("flow_on", (now == 2 or now == 3) and bool(config.movement) and not forced)
 		layer.set("target_weight", 1.0 if (now > 0 or forced or asleep) else 0.0)
 		if now == 0 and not forced and not asleep: layer.call("stop_all")
 	if asleep and not forced and bool(config.idle) and float(row.twitch_wait) <= 0.0:
@@ -563,7 +601,7 @@ func _decide(pony: Node3D, row: Dictionary, layer: Variant) -> void:
 			add.call("excited", 1.0)
 		if now == 3 and bool(config.movement):
 			var gallop := _galloping(pony)
-			if gallop > GALLOP_FROM: add.call("gallop", lerpf(0.6, 1.0, inverse_lerp(GALLOP_FROM, 1.0, gallop)))
+			if gallop > GALLOP_FROM: add.call("gallop", lerpf(0.6, 1.0, inverse_lerp(GALLOP_FROM, 1.0, gallop)) * float(LAYER.FLOWS[tail_flow(pony_id(pony))].lift))
 			else: add.call("trot", 1.0 if _trotting(pony) else 0.5)
 		if now == 2 and face in CALM:
 			if bool(config.idle) and float(row.sway_wait) <= 0.0:

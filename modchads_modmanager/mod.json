@@ -1,9 +1,9 @@
 {
 	"id": "modchads_modmanager",
 	"name": "modChads modManager",
-	"version": "1.1.2",
+	"version": "1.1.4",
 	"author": "modChad",
-	"description": "A better Settings → Mods: search, sort and filters, compact rows that open for details, a Problems tab that explains what's wrong (with safe updates), a Reload game button that restarts to the main menu or straight into a save (Mod Reloader is now part of it), All on / All off, links to each mod's own settings, and a Browse online tab for mods.pones.top with an NSFW switch, an optional u.pone.rs downloads switch and a hard block that can't be turned off.",
+	"description": "Search and manage installed mods, review problems, check for updates and reload the game. Browse a filtered community catalogue or open mods.pones.top in your browser.",
 	"game_version": "0.3.1-maredev",
 	"extends": [
 		"res://mods/modchads_modmanager/ext/settings_page.gd"

@@ -123,8 +123,7 @@ func _list_text() -> String:
 	return "\n".join(lines)
 
 static func _name(id: String) -> String:
-	var table: Dictionary = preload("res://mods/fishing/catch_table.gd").species()
-	return str(table.get(id, {}).get("name", id.capitalize()))
+	return preload("res://mods/fishing/catch_table.gd").name_of(id)
 
 ## Switched off: the game's own bucket comes back.
 func _exit_tree() -> void:
@@ -189,7 +188,7 @@ func deposit(side: String) -> bool:
 
 func _length_of(item: Node, id: String) -> float:
 	if item.has_meta("fish_length"): return float(item.get_meta("fish_length"))
-	var s: Dictionary = preload("res://mods/fishing/catch_table.gd").species().get(id, {})
+	var s: Dictionary = preload("res://mods/fishing/catch_table.gd").row(id)
 	var size: Array = s.get("size", [.2, .4])
 	return lerpf(float(size[0]), float(size[1]), .35)
 

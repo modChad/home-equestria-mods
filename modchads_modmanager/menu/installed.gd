@@ -1,9 +1,6 @@
 extends RefCounted
-## Settings → Mods, Installed view: search, sort, filter chips, a restart notice, a conflict
-## notice, and one A–Z list of every mod (no "your mods first": mods that come with the game wear
-## an "Included" badge and have their own filter) with All on / All off, in compact rows that open
-## for details. `page` is the settings page (ext/settings_page.gd); its helpers and
-## mm_* state are reached by name.
+## modChads modManager 1.1.4 with separate user and built-in views. Each bulk action
+## is limited to visible rows in the current source and defaults group.
 
 const STYLE := preload("res://world/ui/menu_style.gd")
 const LOADER := preload("res://world/modding/mod_loader.gd")
@@ -11,39 +8,47 @@ const BROWSE := preload("res://mods/modchads_modmanager/menu/browse.gd")
 const PROBLEMS := preload("res://mods/modchads_modmanager/menu/problems.gd")
 const RELOAD := preload("res://mods/modchads_modmanager/menu/reload.gd")
 const CLEANUP := preload("res://mods/modchads_modmanager/menu/cleanup.gd")
-const FILTERS := [["all", "All"], ["on", "On"], ["off", "Off"], ["restart", "Needs restart"], ["settings", "Has settings"],
-	["included", "Included"], ["yours", "Added by you"]]
-const SORTS := ["A–Z", "On first", "Author"]
+const FILTERS := [["all", "All"], ["on", "On"], ["off", "Off"], ["restart", "Needs restart"], ["settings", "Has settings"]]
+const SORTS := ["A–Z", "On first", "Author", "Load order"]
+const BY_LOAD := 3
 const MOST_FILES := 200
 
 
-## The whole tab, built again from nothing (also when switching between Installed and Browse).
+## Rebuild the selected source, keeping its filters until the user changes section.
 static func build(page, list: VBoxContainer) -> void:
 	for child in list.get_children():
 		list.remove_child(child); child.queue_free()
 	var fs: int = page.font_size
 	page.mm_rebuild = func() -> void:
 		if is_instance_valid(list): build(page, list); page.refresh(); page._redraw()
-	var tabs := HBoxContainer.new(); tabs.add_theme_constant_override("separation", 8); list.add_child(tabs)
-	var views: Array = [["installed", "Installed"], ["browse", "Browse online"]]
+	var bar_head := HBoxContainer.new()
+	list.add_child(bar_head)
+	var tabs := HFlowContainer.new()
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_theme_constant_override("h_separation", 8)
+	bar_head.add_child(tabs)
+	var views: Array = [["bundled", "Bundled Mods"], ["user", "User Mods"], ["browse", "Browse online"]]
 	# The Problems tab only while there is one (or while it is open, so it can say "none left").
 	var problems := PROBLEMS.collect().size()
 	if problems > 0 or page.mm_view == "problems": views.append(["problems", "Problems %d" % problems if problems > 0 else "Problems"])
 	for view: Array in views:
 		var b: Button = page._button(tabs, str(view[1]), func() -> void:
 			if page.mm_view != view[0]:
-				page.mm_view = str(view[0]); build(page, list)
+				page.mm_view = str(view[0]); _reset(page, list)
 			page.refresh(); page._redraw())
 		b.theme_type_variation = "Tab"; b.toggle_mode = true
 		b.set_pressed_no_signal(page.mm_view == view[0])
 		b.add_theme_font_size_override("font_size", fs - 2)
 		b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	RELOAD.build(page, tabs)
-	page._note(list, "Mods can run code on your computer. Only install mods from people you trust. Most mods switch on and off at once; the rest apply the next time the game starts.")
-	# Not "Open mods folder": Mod Reloader would add its own reload row under that exact text, and
-	# the tab bar's Reload control replaces it.
-	var open: Button = page._button(list, "Open the mods folder", page._open_mods_folder)
-	open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	RELOAD.build(page, bar_head)
+	if page.mm_view == "bundled":
+		var shipped := LOADER.pack_rows().filter(func(row: Dictionary) -> bool: return bool(row.bundled) and str(row.patch_of).is_empty())
+		page._mod_defaults_bar(list, shipped, page.mm_defaults, func(on: bool) -> void:
+			page.mm_defaults = on
+			_reset(page, list))
+	elif page.mm_view in ["user", "browse"]:
+		var open: Button = page._button(list, "Open the mods folder", page._open_mods_folder)
+		open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if page.mm_view == "browse":
 		page.mm_browse = BROWSE.new(page, list)
 		return
@@ -74,8 +79,19 @@ static func build(page, list: VBoxContainer) -> void:
 	fill(page)
 
 
+static func _reset(page, list: VBoxContainer) -> void:
+	page.mm_query = ""
+	page.mm_filter = "all"
+	build(page, list)
+	page._scroll.scroll_vertical = 0
+	page.refresh()
+	page._redraw()
+
+
 ## What one pack row shows and how it can be filtered.
-static func _facts(page, row: Dictionary, tabs: Dictionary) -> Dictionary:
+## `place` is its place in the load order (0 = not loaded this time) of `total` loaded packs.
+## A patch pack (row.patch_of) has no switch: it follows the mod it patches (`patches`).
+static func _facts(page, row: Dictionary, tabs: Dictionary, place := 0, total := 0) -> Dictionary:
 	var name := str(row.title); var version := str(row.version); var author := str(row.author)
 	var lines := PackedStringArray()
 	for mod: Dictionary in LOADER.mods:
@@ -85,13 +101,20 @@ static func _facts(page, row: Dictionary, tabs: Dictionary) -> Dictionary:
 	var switchable := bool(row.get("switchable", true))
 	var on := LOADER.switched_on(file)
 	var problem := not str(row.get("reason", "")).is_empty() or bool(row.get("held", false)) or not str(row.get("error", "")).is_empty()
+	var patches := ""
+	if not str(row.patch_of).is_empty():
+		for parent: Dictionary in LOADER.pack_rows():
+			if parent.file == row.patch_of: patches = str(parent.title)
+		if patches.is_empty(): patches = str(row.patch_of).get_file().get_basename()
+		problem = not PROBLEMS.follows_quietly(row)
+		on = on and not problem
 	var key := _key(name)
-	return {"row": row, "file": file, "name": name, "version": version, "author": author,
+	return {"patches": patches, "place": place, "total": total, "row": row, "file": file, "name": name, "version": version, "author": author,
 		"description": "\n".join(lines), "on": on, "switchable": switchable,
 		"restart": switchable and on != bool(row.enabled), "problem": problem,
 		"old": LOADER.is_old(row) and not bool(row.get("held", false)),
 		"settings": tabs.get(key) if tabs.has(key) else null,
-		"search": " ".join(PackedStringArray([name, author, version, "\n".join(lines), file])).to_lower()}
+		"search": " ".join(PackedStringArray([name, author, version, "\n".join(lines), file, patches])).to_lower()}
 
 
 ## "Clean up N old files": older copies of updated mods (cleanup.gd), moved to old/ on a second press.
@@ -118,7 +141,7 @@ static func _old_copies(page, body: VBoxContainer) -> void:
 			var tree: SceneTree = page.get_tree()
 			if tree != null:
 				await tree.create_timer(CLEANUP.ARM_SECONDS + 0.1).timeout
-				if is_instance_valid(page) and page.mm_view == "installed": fill(page)
+				if is_instance_valid(page) and page.mm_view == "user": fill(page)
 			return
 		var result := CLEANUP.move_all()
 		Settings.message = "Moved %d old %s to the old folder in your mods folder." % [int(result[0]), "file" if int(result[0]) == 1 else "files"] + ("" if str(result[1]).is_empty() else " Not moved: %s." % str(result[1]))
@@ -155,10 +178,14 @@ static func fill(page) -> void:
 		body.remove_child(child); child.queue_free()
 	var tabs := _settings_tabs(page)
 	var all: Array = []
-	for row: Dictionary in LOADER.pack_rows():
-		if str(row.patch_of).is_empty() and not CLEANUP.moved.has(str(row.file)): all.append(_facts(page, row, tabs))
+	var rows := LOADER.pack_rows()
+	var places := load_places(rows)
+	for row: Dictionary in rows:
+		if bool(row.bundled) != (page.mm_view == "bundled"): continue
+		if bool(row.bundled) and bool(row.default_on) != page.mm_defaults: continue
+		if not CLEANUP.moved.has(str(row.file)): all.append(_facts(page, row, tabs, int(places.get(str(row.file), 0)), places.size()))
 	_fill_chips(page, all)
-	_old_copies(page, body)
+	if page.mm_view == "user": _old_copies(page, body)
 	var restart := all.filter(func(f: Dictionary) -> bool: return f.restart)
 	if not restart.is_empty():
 		var names := PackedStringArray(restart.map(func(f: Dictionary) -> String: return "%s (%s)" % [f.name, "on" if f.on else "off"]))
@@ -176,14 +203,18 @@ static func fill(page) -> void:
 		go.theme_type_variation = "Danger"; go.add_theme_font_size_override("font_size", int(page.font_size) - 4)
 	var shown_rows := all.filter(func(f: Dictionary) -> bool: return _passes(page, f))
 	shown_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _before(int(page.mm_sort), a, b))
-	_heading(page, body, "Installed mods", "%d" % all.size() + (", %d shown" % shown_rows.size() if shown_rows.size() != all.size() else ""), shown_rows)
-	var shipped := all.filter(func(f: Dictionary) -> bool: return bool(f.row.bundled)).map(func(f: Dictionary) -> Dictionary: return f.row)
-	if not shipped.is_empty(): page._mod_updates(body, shipped)
-	if all.is_empty():
+	var heading := "User Mods"
+	if page.mm_view == "bundled": heading = "On by default" if page.mm_defaults else "Off by default"
+	_heading(page, body, heading, "%d" % all.size() + (", %d shown" % shown_rows.size() if shown_rows.size() != all.size() else ""), shown_rows)
+	var shipped := all.filter(func(f: Dictionary) -> bool: return bool(f.row.bundled) and str(f.patches).is_empty()).map(func(f: Dictionary) -> Dictionary: return f.row)
+	if all.is_empty() and page.mm_view == "user":
 		page._note(body, "No mods yet. Put .pck mods in the mods folder, then restart the game, or find some under Browse online.")
 	elif shown_rows.is_empty():
 		_faint(page, body, "None match.")
+	if int(page.mm_sort) == BY_LOAD and not shown_rows.is_empty():
+		_faint(page, body, "Mods that come with the game load first, then your mods folder by file name. A mod that another one needs goes before it. If two replace the same game file, the later one is used.")
 	for f: Dictionary in shown_rows: _row(page, body, f)
+	if not shipped.is_empty(): page._mod_updates(body, shipped)
 
 
 static func _passes(page, f: Dictionary) -> bool:
@@ -196,12 +227,20 @@ static func _passes(page, f: Dictionary) -> bool:
 		"off": return not f.on
 		"restart": return f.restart
 		"settings": return f.settings != null
-		"included": return bool(f.row.bundled)
-		"yours": return not bool(f.row.bundled)
 	return true
 
 
+## Pack file -> its place (1 = first) among the packs loaded this time, from rows in load order.
+static func load_places(rows: Array) -> Dictionary:
+	var out := {}
+	for row: Dictionary in rows:
+		if bool(row.mounted): out[str(row.file)] = out.size() + 1
+	return out
+
+
 static func _before(sort: int, a: Dictionary, b: Dictionary) -> bool:
+	if sort == BY_LOAD and a.place != b.place:
+		return b.place == 0 or (a.place != 0 and a.place < b.place)   # not loaded: last
 	if sort == 1 and a.on != b.on: return a.on
 	if sort == 2 and str(a.author).to_lower() != str(b.author).to_lower(): return str(a.author).to_lower() < str(b.author).to_lower()
 	return str(a.name).to_lower() < str(b.name).to_lower()
@@ -221,8 +260,6 @@ static func _fill_chips(page, all: Array) -> void:
 				"off": return not f.on
 				"restart": return f.restart
 				"settings": return f.settings != null
-				"included": return bool(f.row.bundled)
-				"yours": return not bool(f.row.bundled)
 			return true).size()
 		if count == 0 and id != "all" and page.mm_filter != id: continue
 		var chip: Button = page._button(chips, "%s %d" % [entry[1], count], func() -> void:
@@ -242,7 +279,8 @@ static func _heading(page, body: VBoxContainer, text: String, detail: String, ro
 	var sub := STYLE.label(detail, "Faint", maxi(12, fs - 5)); sub.size_flags_vertical = Control.SIZE_SHRINK_END
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL; line.add_child(sub)
 	var switchable := rows.filter(func(f: Dictionary) -> bool: return f.switchable and not LOADER.is_scenario_row(f.row))
-	if switchable.is_empty(): return
+	# Optional mods which do maintenance or share dialogue need an individual choice.
+	if switchable.is_empty() or (page.mm_view == "bundled" and not page.mm_defaults): return
 	for pair: Array in [["All on", true], ["All off", false]]:
 		var b: Button = page._button(line, str(pair[0]), func() -> void: _switch_many(page, switchable, bool(pair[1])))
 		b.theme_type_variation = "Ghost"; b.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -279,6 +317,8 @@ static func _row(page, body: VBoxContainer, f: Dictionary) -> void:
 	var file := str(f.file)
 	var opened := bool(page.mm_open.get(file, false))
 	var card := PanelContainer.new()
+	card.set_meta("mod_file", file)
+	card.set_meta("default_on", bool(f.row.default_on))
 	card.add_theme_stylebox_override("panel", page._row_hover if opened else page._row_idle)
 	body.add_child(card)
 	var stack := VBoxContainer.new(); stack.add_theme_constant_override("separation", 6); card.add_child(stack)
@@ -293,6 +333,7 @@ static func _row(page, body: VBoxContainer, f: Dictionary) -> void:
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("normal_font_size", fs - 2); title.add_theme_font_size_override("bold_font_size", fs - 2)
 	var meta := PackedStringArray()
+	if int(page.mm_sort) == BY_LOAD and int(f.place) > 0: meta.append("#%d" % int(f.place))
 	if not str(f.version).is_empty(): meta.append(str(f.version))
 	if not str(f.author).is_empty(): meta.append(str(f.author))
 	title.text = "[b]%s[/b]  [color=#%s]%s[/color]" % [_bb(str(f.name)), STYLE.MUTED.to_html(false), _bb(" · ".join(meta))]
@@ -300,6 +341,7 @@ static func _row(page, body: VBoxContainer, f: Dictionary) -> void:
 	var badges := HFlowContainer.new(); badges.add_theme_constant_override("h_separation", 6)
 	for b: Array in _badges(f): _badge(page, badges, str(b[0]), b[1])
 	if badges.get_child_count() > 0: texts.add_child(badges)
+	else: badges.free()
 	if not opened and not str(f.description).is_empty():
 		var desc := STYLE.label(str(f.description).get_slice("\n", 0), "Faint", maxi(12, fs - 5))
 		desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; desc.clip_text = true
@@ -317,9 +359,9 @@ static func _row(page, body: VBoxContainer, f: Dictionary) -> void:
 static func _badges(f: Dictionary) -> Array:
 	var out: Array = []
 	var row: Dictionary = f.row
-	if bool(row.bundled): out.append(["Included", STYLE.LILAC])
 	if f.restart: out.append(["Restart needed", STYLE.BUTTER])
 	if f.problem: out.append(["Problem", STYLE.CORAL])
+	if not str(f.patches).is_empty(): out.append(["Patch for %s" % f.patches, STYLE.SKY])
 	if f.old: out.append(["Made for game %s" % str(row.game_version), STYLE.PEACH])
 	if not (row.get("scenario", {}) as Dictionary).is_empty(): out.append(["Scenario", STYLE.PERIWINKLE])
 	if not (row.get("patched_by", []) as Array).is_empty(): out.append(["Includes patch", STYLE.SKY])
@@ -371,6 +413,10 @@ static func _details(page, stack: VBoxContainer, f: Dictionary) -> void:
 	if not notes.is_empty():
 		var muted := STYLE.label("\n".join(notes), "Muted", fs - 4); muted.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		muted.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_child(muted)
+	var order := "Load order: %d of %d." % [int(f.place), int(f.total)] if int(f.place) > 0 else "Not loaded this time."
+	if not str(f.patches).is_empty(): order = "Switches on and off with %s. " % f.patches + order
+	var loads := STYLE.label(order, "Muted", fs - 4); loads.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	loads.size_flags_horizontal = Control.SIZE_EXPAND_FILL; box.add_child(loads)
 	var overrides: PackedStringArray = f.row.overrides
 	if not overrides.is_empty():
 		var key := file + "|files"
@@ -400,7 +446,8 @@ static func _card(page, body: VBoxContainer, text: String, color: Color) -> void
 
 
 static func _faint(page, body: VBoxContainer, text: String) -> void:
-	body.add_child(STYLE.label(text, "Faint", maxi(12, int(page.font_size) - 4)))
+	var label := STYLE.label(text, "Faint", maxi(12, int(page.font_size) - 4)); label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL; body.add_child(label)
 
 
 static func _bb(text: String) -> String:

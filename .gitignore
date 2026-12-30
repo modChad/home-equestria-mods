@@ -40,3 +40,13 @@ milky_way/errors/
 milky_way/references/
 milky_way/screen_recordings/
 milky_way/blender/
+# Fishing: work folders
+fishing/source/
+fishing/errors/
+fishing/references/
+fishing/screen_recordings/
+fishing/blender/
+fishing/logs/
+# Cloudominium Debug: internal tool
+cloudominium_debug/
+release_packs/cloudominium-debug-*.pck

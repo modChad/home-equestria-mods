@@ -86,9 +86,11 @@ func _dress_float() -> void:
 	stick.mesh = sm; stick.material_override = glow; stick.position.y = .16; b.add_child(stick); _float_parts.append(stick)
 
 func _on_changed(state: String) -> void:
+	set_physics_process(true)  # an idle rod sleeps (see _physics_process); every line event wakes it
 	var player = _player_holds()
 	match state:
 		"casting":
+			if player and is_instance_valid(hud): hud.clear_note()
 			SOUNDS.play_at(self, "whoosh", rod.call("tip"), -16.0, randf_range(.92, 1.08))
 			SOUNDS.play_at(self, "zip", rod.call("tip"), -10.0)
 		"waiting":
@@ -96,6 +98,19 @@ func _on_changed(state: String) -> void:
 				_splash(line.bobber, 1.0); _ring(line.bobber, 1.4, 1.3); _ring(line.bobber, .8, 1.0)
 				SFX.play_event(rod, "splash", {"intensity": .7}, line.bobber)
 			if player: hud.clear_call()
+		"ice":
+			SOUNDS.play_at(self, "ice_scrape", line.bobber, -2.0, .7)
+			if player and _desktop() and is_instance_valid(hud): hud.note("That's solid ice. Look down at it and hold E to cut a hole.")
+		"run":
+			_splash(line.bobber, .8); _ring(line.bobber, 1.2, .9); _bend_kick = .2
+			SOUNDS.play_at(self, "zip", rod.call("tip"), -4.0, .8)
+			if player:
+				if _desktop() and is_instance_valid(hud): hud.running(true)
+				_haptic(.9, .25)
+		"run_over":
+			if player and is_instance_valid(hud): hud.running(false)
+		"slipped":
+			if player and _desktop() and is_instance_valid(hud): hud.note("It slipped the hook. Stop reeling while a big one runs.")
 		"nibble":
 			_ring(line.bobber, .35, .7); _bend_kick = .05
 			SFX.play_event(rod, "splash", {"intensity": .2}, line.bobber)
@@ -136,6 +151,16 @@ func _on_changed(state: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(rod) or line == null: return
+	# Idle cost (devanon patch 1.0.1, CPU profile 2026-12-07): one of these per rod in the world.
+	# Once the spring and every effect have finished, settle the rod and sleep until the next event.
+	if line.state == "ready" and _bend_kick == 0.0 and absf(_bend) <= 0.0000001 and _rings.is_empty() and _fly.is_empty():
+		_bend = 0.0
+		var rest_visual: Node3D = rod.get(&"visual")
+		if is_instance_valid(rest_visual) and rest_visual.transform != _visual_rest: rest_visual.transform = _visual_rest
+		if is_instance_valid(_cord): _cord.visible = false
+		_last_remaining = line.remaining
+		set_physics_process(false)
+		return
 	_t += delta
 	var state: String = line.state
 	if state == "casting": _state = "casting"
@@ -159,6 +184,7 @@ func _physics_process(delta: float) -> void:
 		_pose_fish(delta)
 		if _player_holds():
 			var t: float = clampf(line.tension / 2.5, 0.0, 1.0) * .6 + line.thrash * .4
+			t = maxf(t * (.6 if line.fights() else 1.0), line.strain)
 			if _desktop(): hud.tension(t)
 			else:
 				_pulse -= delta
@@ -213,9 +239,10 @@ func _draw_cord(state: String) -> void:
 ## Rings: flat tori that grow and fade on the water.
 func _ring(at: Vector3, radius: float, life: float) -> void:
 	if not at.is_finite(): return
+	if line.in_hole(): radius = minf(radius, .27)   # no wider than the hole
 	var mi = MeshInstance3D.new(); var torus = TorusMesh.new(); torus.inner_radius = .86; torus.outer_radius = 1.0; torus.rings = 32; torus.ring_segments = 4
 	mi.mesh = torus; mi.material_override = _ring_material.duplicate(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi); mi.global_position = Vector3(at.x, line.water_y + .012, at.z); mi.scale = Vector3(.05, .02, .05)
+	add_child(mi); mi.global_position = Vector3(at.x, line.water_y + (.03 if line.in_hole() else .012), at.z); mi.scale = Vector3(.05, .02, .05)
 	_rings.append([mi, 0.0, life, radius])
 
 func _age_rings(delta: float) -> void:
@@ -257,7 +284,16 @@ func _show_fish(on: bool) -> void:
 	_fish_view.visible = true
 
 func _pose_fish(_delta: float) -> void:
-	if not is_instance_valid(_fish_view) or not _fish_view.visible: return
+	if not is_instance_valid(_fish_view): return
+	if line.in_hole():
+		# Under the ice until it is lifted; then it comes out nose first, hanging from the line.
+		_fish_view.visible = line.lifting()
+		if not line.lifting(): return
+		var s: float = _fish_view.scale.x
+		var up := Basis(Vector3.UP, _t * .5) * Basis(Vector3.FORWARD, sin(_t * 9.0) * .12) * Basis(Vector3.RIGHT, PI * .5)
+		_fish_view.global_transform = Transform3D(up.scaled(Vector3.ONE * s), line.bobber + Vector3.DOWN * float(_fish_view.get_meta("base_length")) * s * .5)
+		return
+	if not _fish_view.visible: return
 	var to_rod: Vector3 = rod.call("tip") - line.bobber; to_rod.y = 0
 	var yaw = atan2(-to_rod.x, -to_rod.z) if to_rod.length() > .01 else 0.0
 	# Head toward the float's line, body swinging; on a big pull it rolls and breaks the surface.
@@ -314,6 +350,7 @@ func show_card3d(text: String) -> void:
 
 ## Keep: the fish arcs into the bucket. Release: it flips back into the water with a splash.
 func fly_fish(to: Vector3, seconds: float, into_water: bool, done: Callable) -> void:
+	set_physics_process(true)
 	_release_left(); _card3d.visible = false
 	if not is_instance_valid(_fish_view) or not _fish_view.visible: done.call(); return
 	_fly = {"from": _fish_view.global_position, "to": to, "t": 0.0, "length": seconds, "water": into_water, "done": done, "basis": _fish_view.global_transform.basis}

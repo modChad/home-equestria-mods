@@ -1,0 +1,144 @@
+{
+	"events": [
+		{
+			"id": "fishing_derby_spring",
+			"name": "the fishing derby",
+			"season": "spring",
+			"from": 0.55,
+			"one_day": true,
+			"place": "landmark:horseville_river_fishing",
+			"place_name": "the fishing pier",
+			"radius": 40.0,
+			"hours": [
+				10,
+				16
+			],
+			"hosts": [
+				"apple_bloom",
+				"big_mcintosh",
+				"golden_harvest"
+			],
+			"copper": {
+				"takes": [],
+				"makes": [],
+				"facts": [
+					"event_started",
+					"attended"
+				],
+				"verbs": [
+					"invite"
+				],
+				"plans": [],
+				"consumers": [
+					"invite",
+					"gossip"
+				]
+			}
+		},
+		{
+			"id": "fishing_derby_summer",
+			"name": "the fishing derby",
+			"season": "summer",
+			"from": 0.45,
+			"one_day": true,
+			"place": "landmark:horseville_river_fishing",
+			"place_name": "the fishing pier",
+			"radius": 40.0,
+			"hours": [
+				10,
+				16
+			],
+			"hosts": [
+				"apple_bloom",
+				"blue_fast",
+				"big_mcintosh"
+			],
+			"copper": {
+				"takes": [],
+				"makes": [],
+				"facts": [
+					"event_started",
+					"attended"
+				],
+				"verbs": [
+					"invite"
+				],
+				"plans": [],
+				"consumers": [
+					"invite",
+					"gossip"
+				]
+			}
+		},
+		{
+			"id": "fishing_derby_autumn",
+			"name": "the fishing derby",
+			"season": "autumn",
+			"from": 0.42,
+			"one_day": true,
+			"place": "landmark:horseville_river_fishing",
+			"place_name": "the fishing pier",
+			"radius": 40.0,
+			"hours": [
+				10,
+				16
+			],
+			"hosts": [
+				"applesack",
+				"big_mcintosh",
+				"ponka_po"
+			],
+			"copper": {
+				"takes": [],
+				"makes": [],
+				"facts": [
+					"event_started",
+					"attended"
+				],
+				"verbs": [
+					"invite"
+				],
+				"plans": [],
+				"consumers": [
+					"invite",
+					"gossip"
+				]
+			}
+		},
+		{
+			"id": "fishing_derby_winter",
+			"name": "the ice fishing derby",
+			"season": "winter",
+			"from": 0.45,
+			"one_day": true,
+			"place": "landmark:horseville_river_fishing",
+			"place_name": "the fishing pier",
+			"radius": 40.0,
+			"hours": [
+				10,
+				16
+			],
+			"hosts": [
+				"apple_bloom",
+				"ponka_po",
+				"big_mcintosh"
+			],
+			"copper": {
+				"takes": [],
+				"makes": [],
+				"facts": [
+					"event_started",
+					"attended"
+				],
+				"verbs": [
+					"invite"
+				],
+				"plans": [],
+				"consumers": [
+					"invite",
+					"gossip"
+				]
+			}
+		}
+	]
+}

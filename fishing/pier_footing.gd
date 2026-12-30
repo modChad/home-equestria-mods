@@ -8,15 +8,15 @@ extends Node
 ## the game's own "held up by the ground below" flag, which its locomotion clears again as soon
 ## as she is on her floor. Ponies off the pier, flying, thrown or held are left alone.
 var host: Node    # main.gd
-const DEBUG := true
+const DEBUG := false
 var _told: Dictionary = {}
 
 func _ready() -> void:
 	process_physics_priority = -6
 
 func _physics_process(_delta: float) -> void:
-	var companions: Node = _companions()
-	if not is_instance_valid(companions): return
+	var companions: Node = host.pier_companions if is_instance_valid(host) else null
+	if not is_instance_valid(companions) or companions.leases.is_empty(): return
 	var dock: Node3D = companions.get("dock")
 	if not is_instance_valid(dock): return
 	for lease: Dictionary in companions.get("leases"):
@@ -37,11 +37,3 @@ func _physics_process(_delta: float) -> void:
 		if DEBUG and not _told.has(who):
 			_told[who] = true
 			print("[fishing] footing: kept %s on the pier at local %s (her floor check dropped out)" % [who, local])
-
-func _companions() -> Node:
-	if not is_instance_valid(host): return null
-	for rod: Node in host.get("_rods"):
-		if is_instance_valid(rod) and rod.get_parent() != null and rod.get_parent().get_parent() != null:
-			var c: Variant = rod.get_parent().get_parent().get("companions")
-			if c is Node and is_instance_valid(c): return c
-	return null

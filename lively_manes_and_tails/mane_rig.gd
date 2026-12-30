@@ -58,6 +58,8 @@ var _prev_spin: Array = []
 var _phase := 0.0
 var _phase2 := 0.0
 var _fresh := true
+## Flowing strands: strip index -> {x, v, t: joints' places, speeds and rest places (world)}
+var _strands: Dictionary = {}
 
 
 func setup(hair_skeleton: Skeleton3D, list: Array) -> void:
@@ -74,6 +76,7 @@ func reset() -> void:
 		for k in n: t.append(Vector3.ZERO); o.append(Vector3.ZERO)
 		_theta.append(t); _omega.append(o)
 		_prev_pos.append(Vector3.INF); _prev_vel.append(Vector3.ZERO); _prev_rot.append(Quaternion.IDENTITY); _prev_spin.append(Vector3.ZERO)
+	_strands.clear()
 	_fresh = true
 
 
@@ -89,6 +92,162 @@ func _anchor(s: Dictionary) -> Transform3D:
 	return blend * (s.build_inv as Transform3D) * (s.rest_root as Transform3D)
 
 
+## A long lock as one hanging strand (2026-12-29). It is a line of stretches of fixed length from her
+## crown to the tip, and each stretch only ever turns: smoothly, toward the way it hangs at her speed
+## (as modelled standing, streaming back at a run). The crown answers at once, the tip slowly, so a
+## head turn, a start or a stop runs down the hair, and the quick bob of her stride dies out on the way.
+const FLOW_FIRM := 22.0    # rad/s at the crown
+const FLOW_SOFT := 5.0     # rad/s at the tip
+const FLOW_DAMP := 0.85    # share of critical damping: settles with one soft swing
+const FLOW_STEP := 1.0 / 120.0
+## How far back it streams (against how it hangs): none below the first speed, all at the second (m/s).
+const FLOW_STREAM := 1.9
+const FLOW_FROM := 0.6
+const FLOW_FULL := 4.0
+const FLOW_ASIDE := 0.3    # and out to the side it hangs on, off her back
+const FLOW_FALL := 0.4     # split manes: and down, so a high ponytail streams along her back, not over it
+const FLOW_RIPPLE := 0.16  # a slow wave down the streaming hair
+const FLOW_RIPPLE_HZ := 0.9
+const FLOW_SWAY := 0.05    # and a sway as she walks
+const FLOW_THROW := 0.07   # starting and stopping (per m/s²)
+func _flow(sk: Skeleton3D, s: Dictionary, si: int, to_world: Transform3D, delta: float) -> void:
+	var bones: PackedInt32Array = s.bones
+	var n := bones.size()
+	var hold := int(s.get("hold", 0))
+	var joints: Array = s.joints
+	# How her head, neck and chest hold each joint now, and which way each stretch would hang.
+	var goal: Array[Vector3] = []; var turned: Array[Quaternion] = []; var scales: Array[Vector3] = []
+	for k in n:
+		var g := _frame(s, k)
+		goal.append(g.origin); turned.append(g.basis.orthonormalized().orthonormalized().get_rotation_quaternion().normalized()); scales.append(g.basis.get_scale())
+	var hang: Array[Vector3] = []; var length: Array[float] = []
+	for k in n - 1:
+		var d := goal[k + 1] - goal[k]
+		length.append(d.length()); hang.append(d.normalized() if d.length() > 0.0001 else Vector3.DOWN)
+	var here := to_world.origin; var facing := to_world.basis.orthonormalized()
+	var st: Dictionary = _strands.get(si, {})
+	if not st.is_empty() and here.distance_to(st.at) / delta > JUMP * size: st = {}
+	if st.is_empty():
+		var still: Array[Vector3] = []
+		for k in n - 1: still.append(Vector3.ZERO)
+		st = {"d": hang.duplicate(), "w": still, "q": turned.duplicate(), "at": here, "facing": facing, "pace": Vector3.ZERO, "throw": Vector3.ZERO, "r": 0.0}
+		_strands[si] = st
+	# Her travel over the ground (the pony's, not her bobbing head's), smoothed; in this skeleton's space.
+	var was: Vector3 = st.pace
+	st.pace = was.lerp((here - (st.at as Vector3)) / delta / size, 1.0 - exp(-delta * 6.0))
+	var jolt := ((st.pace as Vector3) - was) / delta
+	st.throw = (st.throw as Vector3).lerp(jolt.limit_length(10.0), 1.0 - exp(-delta * 8.0))
+	var into := facing.inverse()
+	var turn_by := (into * (st.facing as Basis)).get_rotation_quaternion()   # what she turned away from under the hair
+	st.at = here; st.facing = facing
+	st.r = fmod(float(st.r) + delta, 1000.0)
+	var travel: Vector3 = into * (st.pace as Vector3); var speed := travel.length()
+	var back := -travel / speed if speed > 0.05 else Vector3.ZERO
+	var up := into * Vector3.UP
+	var chest := hair.get_bone_global_pose(int(s.chest)).origin
+	var head := hair.get_bone_global_pose(int(s.head))
+	var pelvis := hair.get_bone_global_pose(int(s.pelvis)).origin if int(s.pelvis) >= 0 else chest
+	var rump := pelvis + (pelvis - chest).normalized() * 0.12
+	var across := (chest - pelvis).cross(up).normalized()
+	# Split manes carry how loose each stretch is, how much it streams and which side it hangs on
+	# (chains.gd _loosen); Fluttershy's two long locks go by their length alone.
+	var split := s.has("loose")
+	var own := signf(across.x * float(s.side)) if split else signf((goal[n - 2] - chest).dot(across))
+	var out := own * (smoothstep(0.02, 0.1, absf(float(s.side))) if split else 1.0)
+	var quick := float(s.get("quick", 1.0))
+	var stream := smoothstep(FLOW_FROM, FLOW_FULL, speed) * wind_scale * float(s.get("air", 1.0))
+	var walk := smoothstep(0.08, 0.4, speed) * (1.0 - 0.6 * stream)
+	var thrown: Vector3 = into * (st.throw as Vector3)
+	var dirs: Array[Vector3] = st.d; var rate: Array[Vector3] = st.w; var qs: Array[Quaternion] = st.q
+	var aim: Array[Vector3] = []
+	for k in n - 1:
+		var down := float(k + 1) / (n - 1)
+		var free: float = (s.loose as PackedFloat32Array)[k] if split else smoothstep(0.08, 0.7, down)
+		var wave := sin(TAU * FLOW_RIPPLE_HZ * float(st.r) - down * 4.0 + si * 1.7)
+		var wave2 := sin(TAU * FLOW_RIPPLE_HZ * 1.37 * float(st.r) - down * 5.0 + si)
+		var to: Vector3 = hang[k] + (back * FLOW_STREAM + across * (out * FLOW_ASIDE)) * (stream * free)
+		if split: to -= up * (FLOW_FALL * stream * free)
+		to += (across * wave + up * (0.7 * wave2)) * (FLOW_RIPPLE * stream * 2.0 * free)
+		to += (across * sin(_phase2 - down * 2.0) + back * (0.6 * sin(_phase - down * 2.0))) * (FLOW_SWAY * walk * free)
+		to -= thrown * (FLOW_THROW * free * float(s.get("give", 1.0)))
+		aim.append(to.normalized() if to.length() > 0.01 else hang[k])
+	var steps := clampi(ceili(delta / FLOW_STEP), 1, 8)
+	var h := delta / steps
+	for k in n - 1:
+		var down := float(k + 1) / (n - 1)
+		if k < hold: dirs[k] = hang[k]; rate[k] = Vector3.ZERO; continue
+		# The hair stays where it was in the world as she turns under it, then follows.
+		var give: float = minf((s.loose as PackedFloat32Array)[k], down) * float(s.give) if split else down
+		dirs[k] = Quaternion.IDENTITY.slerp(turn_by, give) * dirs[k]
+		var w := lerpf(FLOW_FIRM, FLOW_SOFT * quick, pow(give, 0.6)) * sqrt(stiff_scale * float(s.get("stiff", 1.0)))
+		for step in steps:
+			rate[k] += ((aim[k] - dirs[k]) * (w * w) - rate[k] * (2.0 * FLOW_DAMP * damp_scale * w)) * h
+			var next := (dirs[k] + rate[k] * h).normalized()
+			if next.is_finite() and next.length() > 0.5: dirs[k] = next
+	for k in n:
+		var w := lerpf(FLOW_FIRM, FLOW_SOFT, pow(float(k) / (n - 1), 0.6))
+		qs[k] = turned[k] if k <= hold else qs[k].slerp(turned[k], 1.0 - exp(-delta * w)).normalized()
+	# Laid out from her crown, eased off her head, neck and barrel (never fed back into the motion).
+	var x: Array[Vector3] = [goal[0]]
+	var near := 0.85 if split else 0.97   # hair modelled against her may press in a little rather than crumple
+	var skull := head * (s.get("skull", Vector3.ZERO) as Vector3)
+	for k in range(1, n):
+		var p := x[k - 1] + dirs[k - 1] * length[k - 1]
+		if k > hold:
+			var clear: Vector3 = (s.clear as Array)[k]
+			for again in 2:
+				p = _ease_out(p, chest, head.origin, clear.x * near)
+				p = _ease_out(p, skull, skull + up * 0.001, clear.z * near)
+				p = _ease_out(p, rump, chest, clear.y * near) if split and (s.beside as PackedByteArray)[k] == 0 else _ease_aside(p, rump, chest, clear.y, across * own, up)
+				var d := p - x[k - 1]
+				if d.length() > 0.0001: p = x[k - 1] + d.normalized() * length[k - 1]
+		x.append(p)
+	# Each bone turns with its stretch of the strand.
+	var bend := Quaternion.IDENTITY
+	var prev := Transform3D.IDENTITY
+	for k in n:
+		if k < n - 1:
+			var modelled: Vector3 = (joints[k + 1] as Vector3) - (joints[k] as Vector3)
+			var rest := qs[k] * modelled.normalized(); var dir := (x[k + 1] - x[k]).normalized()
+			if modelled.length() > 0.0001 and rest.dot(dir) > -0.999: bend = Quaternion(rest, dir)
+		var g := Transform3D(Basis((bend * qs[k]).normalized()).scaled_local(scales[k]), x[k])
+		var l := prev.affine_inverse() * g if k > 0 else g
+		var r := l.basis.orthonormalized().orthonormalized().get_rotation_quaternion().normalized()
+		var z := l.basis.get_scale()
+		_put(sk, bones[k], l.origin, r, z)
+		prev = prev * Transform3D(Basis(r).scaled_local(z), l.origin)
+
+
+## Out of a round shape (straight away from its middle line).
+static func _ease_out(p: Vector3, a: Vector3, b: Vector3, reach: float) -> Vector3:
+	var c := Geometry3D.get_closest_point_to_segment(p, a, b)
+	var d := p.distance_to(c)
+	return p if d >= reach or d < 0.0001 else c + (p - c) * (reach / d)
+
+
+## Off her barrel, only ever sideways to the side the hair hangs on.
+static func _ease_aside(p: Vector3, a: Vector3, b: Vector3, reach: float, aside: Vector3, up: Vector3) -> Vector3:
+	var line := b - a; var t := (p - a).dot(line) / maxf(line.length_squared(), 0.0001)
+	if t <= -0.25 or t >= 1.25: return p
+	var c := a + line * clampf(t, 0.0, 1.0)
+	var end := smoothstep(-0.25, 0.0, t) * (1.0 - smoothstep(1.0, 1.25, t))
+	var v := (p - c).dot(up); var r := reach * end
+	if absf(v) >= r: return p
+	var need := sqrt(r * r - v * v); var side := (p - c).dot(aside)
+	return p if side >= need else p + aside * (need - side)
+
+
+static func _put(sk: Skeleton3D, bone: int, at: Vector3, turn: Quaternion, size_: Vector3) -> void:
+	sk.set_bone_pose_position(bone, at); sk.set_bone_pose_rotation(bone, turn); sk.set_bone_pose_scale(bone, size_)
+
+
+func _frame(s: Dictionary, k: int) -> Transform3D:
+	var jb: Array = (s.jb as Array)[k]
+	var t0 := hair.get_bone_global_pose(int(jb[0]))
+	if int(jb[0]) != int(jb[1]): t0 = t0.interpolate_with(hair.get_bone_global_pose(int(jb[1])), float(jb[2]))
+	return t0 * ((s.jrest as Array)[k] as Transform3D)
+
+
 func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or hair == null or not is_instance_valid(hair) or delta <= 0.0: return
@@ -100,11 +259,31 @@ func _process_modification_with_delta(delta: float) -> void:
 	for si in strips.size():
 		var s: Dictionary = strips[si]
 		var bones: PackedInt32Array = s.bones
+		if bool(s.get("flow", false)) and not bool(s.get("keep", false)):
+			_flow(sk, s, si, to_world, delta)
+			continue
 		var anchor := _anchor(s)
 		sk.set_bone_pose(bones[0], anchor)
 		# A kept piece (a bun, a hat) stays as modelled on her head (2026-12-17).
+		# Each joint's place as her chest, neck and head stand now (chains.gd _ride): the strand
+		# twists along its length with a head turn instead of riding its root as one stiff piece.
+		# Kept as position, rotation and scale: the game narrows her head (scaled bones), and a joint
+		# relative to a scaled one is slightly skewed, which a bone pose can't hold.
+		var b_pos: Array[Vector3] = []; var b_rot: Array[Quaternion] = []; var b_scale: Array[Vector3] = []
+		var twist := bool(s.get("twist", false))
+		if twist:
+			b_pos.append(Vector3.ZERO); b_rot.append(Quaternion.IDENTITY); b_scale.append(Vector3.ONE)
+			var prev := sk.get_bone_pose(bones[0])
+			for k in range(1, bones.size()):
+				var l := prev.affine_inverse() * _frame(s, k)
+				var r := l.basis.orthonormalized().orthonormalized().get_rotation_quaternion().normalized()
+				var z := l.basis.get_scale()
+				b_pos.append(l.origin); b_rot.append(r); b_scale.append(z)
+				prev = prev * Transform3D(Basis(r).scaled_local(z), l.origin)
 		if bool(s.get("keep", false)):
-			for k in range(1, bones.size()): sk.set_bone_pose_rotation(bones[k], Quaternion.IDENTITY)
+			for k in range(1, bones.size()):
+				if twist: _put(sk, bones[k], b_pos[k], b_rot[k], b_scale[k])
+				else: sk.set_bone_pose_rotation(bones[k], Quaternion.IDENTITY)
 			continue
 		# This strip's own scales (chains.gd pieces rules): stiffness (damping keeps its ratio),
 		# how far it may bend, how hard her moves push it.
@@ -172,11 +351,13 @@ func _process_modification_with_delta(delta: float) -> void:
 				theta[k] = th
 				parent_rot = parent_rot * _q(theta[k])
 		for k in range(1, bones.size()):
-			sk.set_bone_pose_rotation(bones[k], _q(theta[k]))
+			if twist: _put(sk, bones[k], b_pos[k], (b_rot[k] * _q(theta[k])).normalized(), b_scale[k])
+			else: sk.set_bone_pose_rotation(bones[k], _q(theta[k]))
 	_fresh = false
 
 
 func reset_strip(si: int) -> void:
+	_strands.erase(si)
 	var theta: Array = _theta[si]; var omega: Array = _omega[si]
 	for k in theta.size(): theta[k] = Vector3.ZERO; omega[k] = Vector3.ZERO
 
